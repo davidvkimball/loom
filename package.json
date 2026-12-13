@@ -13,7 +13,8 @@
   },
   "license": "MIT",
   "dependencies": {
-    "astro": "^7.5.0"
+    "astro": "^7.5.0",
+    "motion": "^15.0.2"
   },
   "devDependencies": {
     "@fontsource-variable/anybody": "^5.3.1",

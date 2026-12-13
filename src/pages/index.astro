@@ -136,6 +136,9 @@ const description = "A rhythm game where every note you play throws a shuttle. P
       var(--walnut) 102px 156px, var(--flax) 156px 174px, var(--cochineal) 174px 228px,
       var(--flax) 228px 240px, var(--walnut) 240px 270px, var(--weld) 270px 306px, var(--walnut) 306px 318px);
     --weft-lines: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px, rgb(255 240 210 / 0.05) 3px 4px);
+    /* Loose flax fibers in the weft: SVG noise stretched along the row (the grainy-gradient
+       technique from CSS-Tricks, see CREDITS.md). */
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2560' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .9' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .88 0 0 0 0 .72 0 0 0 .5 -.26'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -163,7 +166,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
 
   /* A woven band: tight walnut weft across the warp. */
   .band {
-    background: var(--weft-lines), var(--walnut-deep);
+    background: var(--grain), var(--weft-lines), var(--walnut-deep);
     box-shadow: 0 6px 0 -3px rgb(0 0 0 / 0.35), 0 -6px 0 -3px rgb(0 0 0 / 0.35);
   }
   .icon-btn {
@@ -191,7 +194,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   .menu { min-height: 100%; display: flex; flex-direction: column; gap: var(--space-8); padding-bottom: max(var(--space-8), env(safe-area-inset-bottom)); }
   .head { padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--gutter) var(--space-6); display: grid; gap: var(--space-3); }
   .head-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
-  h1 { font: 900 var(--t-6)/0.82 var(--face); font-stretch: 150%; letter-spacing: -0.02em; color: var(--flax-hi); margin-left: -0.055em; }
+  h1 { font: 900 var(--t-6)/0.82 var(--face); font-stretch: 150%; letter-spacing: -0.02em; color: var(--flax-hi); margin-left: -0.087em; }
   .tag { font-size: var(--t-2); font-stretch: 86%; font-weight: 500; color: var(--flax); white-space: nowrap; }
   .keys { display: flex; gap: var(--space-2); }
   .songs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
@@ -204,8 +207,8 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   .bolt-band canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   .bolt-tag {
     position: absolute; left: var(--gutter); top: 50%; translate: 0 -50%;
-    display: grid; gap: 2px; min-width: 12.5rem; padding: var(--space-2) var(--space-4);
-    background: var(--walnut-deep); color: var(--flax-hi); border-radius: var(--radius);
+    display: grid; gap: 2px; width: min(16.5rem, calc(100% - 2 * var(--gutter))); padding: var(--space-2) var(--space-4);
+    background: var(--grain), var(--walnut-deep); color: var(--flax-hi); border-radius: var(--radius);
     transition: background-color 160ms var(--out), color 160ms var(--out);
   }
   .bolt-band:hover .bolt-tag, .bolt-band:focus-visible .bolt-tag { background: var(--weld); color: var(--ink); }
@@ -214,8 +217,8 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   .song-meta { font-size: var(--t-0); font-stretch: 90%; font-weight: 600; opacity: 0.85; font-variant-numeric: tabular-nums; }
   .song-best { font-size: var(--t-0); font-weight: 700; font-stretch: 90%; }
   @media (min-width: 960px) {
-    .menu { gap: var(--space-12); }
-    .head { padding: var(--space-8) var(--gutter); grid-template-columns: 1fr auto; align-items: end; column-gap: var(--space-8); }
+    .menu { gap: var(--space-8); }
+    .head { padding: var(--space-8) var(--gutter); grid-template-columns: 1fr auto; align-items: center; column-gap: var(--space-8); }
     .head-row { grid-column: 1 / -1; }
     h1 { font-size: calc(var(--t-6) * 1.777); }
     .tag { font-size: var(--t-3); font-stretch: 112%; }
@@ -227,21 +230,20 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   .play { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
   .play::before { content: ""; position: fixed; inset: 0; background: rgb(26 12 5 / 0.55); pointer-events: none; z-index: -1; }
   .hud { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--hud-x, var(--gutter)) var(--space-2); position: relative; z-index: 1; }
-  .hud-title { font: 800 var(--t-2)/1 var(--face); font-stretch: 140%; }
-  .hud-streak { font: 800 var(--t-2)/1 var(--face); font-stretch: 80%; color: var(--weld); font-variant-numeric: tabular-nums; }
+  .hud-title { font: 800 var(--t-2)/1 var(--face); font-stretch: 140%; text-box: trim-both cap alphabetic; }
+  .hud-streak { font: 800 var(--t-2)/1 var(--face); font-stretch: 80%; color: var(--weld); font-variant-numeric: tabular-nums; text-box: trim-both cap alphabetic; }
   .loom { grid-row: 2; grid-column: 1; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
   .side { display: none; }
   @media (min-width: 1100px) {
     .play { grid-template-columns: minmax(0, 1fr) minmax(0, 600px) minmax(0, 1fr); }
     .hud { grid-column: 1 / -1; --hud-x: var(--gutter); }
     .loom { grid-column: 2; }
-    .side { grid-row: 2; grid-column: 3; display: flex; padding: 13px var(--gutter) var(--space-8); min-height: 0; }
+    .side { grid-row: 2; grid-column: 3; display: flex; padding: 0 var(--gutter) var(--space-8); min-height: 0; }
     .bolt { width: min(100%, 220px); height: 100%; display: block; }
   }
   /* 1440p-tall desktop windows: a wider loom column (the drawing scales with it). */
   @media (min-width: 1800px) and (min-height: 1200px) {
     .play { grid-template-columns: minmax(0, 1fr) minmax(0, 860px) minmax(0, 1fr); }
-    .side-left, .side-right { font-size: 1.05rem; }
   }
 
   /* Result: the cloth hangs from the warp. */
@@ -295,7 +297,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   .help[open] { animation: rise 300ms var(--out); }
   @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
   .help-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
-  .help h2 { font: 800 var(--t-3)/1 var(--face); font-stretch: 100%; white-space: nowrap; }
+  .help h2 { font: 800 var(--t-3)/1 var(--face); font-stretch: 100%; white-space: nowrap; text-box: trim-both cap alphabetic; }
   .help-list { margin: 0; padding: 0 0 0 var(--space-4); display: grid; gap: var(--space-3); }
   .help-list li::marker { color: var(--weld); }
   .help-list kbd { margin-right: 2px; vertical-align: 0.05em; line-height: 1.1; }

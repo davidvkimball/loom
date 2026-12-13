@@ -3,6 +3,9 @@ import { judge, matchTap, tally, timingLine, GRADE_NOTES, GOOD, PERFECT, type Pi
 import { drawCloth, COLS, type Row } from "../lib/cloth.ts";
 import { Synth, selfTest, type Bus } from "../lib/audio.ts";
 import { renderCover } from "./cover.ts";
+import { playable } from "../lib/clock.ts";
+// Motion (motion.dev, MIT): the 2.5 KB WAAPI animate, for the menu weave-in and the result reveal.
+import { animate } from "motion/mini";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -134,7 +137,43 @@ function renderMenu() {
     li.append(btn);
     list.append(li);
   }
-  requestAnimationFrame(paintBands);
+  requestAnimationFrame(() => {
+    paintBands();
+    if (!wovenIn) { wovenIn = true; weaveIn(); }
+  });
+}
+
+const EASE = [0.16, 1, 0.3, 1] as const;
+let wovenIn = false;
+
+/** First load: each band is thrown across the warp like a weft pick, alternating sides. */
+function weaveIn() {
+  const cloths = [...document.querySelectorAll<HTMLCanvasElement>(".bolt-band canvas")];
+  const tags = [...document.querySelectorAll<HTMLElement>(".bolt-tag")];
+  if (reducedMotion.matches) {
+    animate([...cloths, ...tags], { opacity: [0, 1] }, { duration: 0.12, ease: "linear" });
+    return;
+  }
+  cloths.forEach((cv, k) => {
+    animate(cv, { clipPath: [k % 2 ? "inset(0 0 0 100%)" : "inset(0 100% 0 0)", "inset(0 0% 0 0%)"] }, { duration: 0.42, delay: 0.06 + k * 0.07, ease: EASE });
+  });
+  tags.forEach((el, k) => {
+    animate(el, { opacity: [0, 1], transform: ["translateY(6px)", "translateY(0px)"] }, { duration: 0.26, delay: 0.3 + k * 0.07, ease: EASE });
+  });
+}
+
+/** The finished cloth comes off the beam top first, then the reading of it settles in. */
+function revealResult() {
+  const cloth = $("res-cloth");
+  const items = [...document.querySelectorAll<HTMLElement>(".res-card > *")];
+  if (reducedMotion.matches) {
+    animate([cloth, ...items], { opacity: [0, 1] }, { duration: 0.12, ease: "linear" });
+    return;
+  }
+  animate(cloth, { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"] }, { duration: 0.6, ease: EASE });
+  items.forEach((el, k) => {
+    animate(el, { opacity: [0, 1], transform: ["translateY(8px)", "translateY(0px)"] }, { duration: 0.3, delay: 0.12 + k * 0.05, ease: EASE });
+  });
 }
 
 /** Each song band is its own cloth, woven across the whole warp: your best if you have one. */
@@ -459,8 +498,9 @@ function schedule(r: Run) {
     if (audioAt(t) > horizon) break;
     const at = audioAt(t);
     r.scheduledBeat++;
-    // Skip beats that are already past (a hidden tab, a long hitch) instead of bursting them.
-    if (!running || at < synth.ctx.currentTime - 0.02) continue;
+    // Skip beats that are already past (a hidden tab, a long hitch, audio waking up late)
+    // instead of bursting them. Web Audio throws on a negative time.
+    if (!playable(at, synth.ctx.currentTime, running)) continue;
     if (b < 0) {
       synth.beater(at, b === -BEATS_PER_BAR ? 0.45 : 0.3);
       synth.shuttle(at, 0.08);
@@ -509,7 +549,7 @@ async function start(song: Song) {
   try { await Promise.race([synth?.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
   if (token !== startToken) return; // started again or left while waiting
   audioSynced = false;
-  useAudioClock = !bot && !!synth && synth.ctx.state === "running";
+  useAudioClock = (!bot || params.has("clock")) && !!synth && synth.ctx.state === "running";
   perfBase = performance.now();
   const spb = secondsPerBeat(song);
   const t0 = now() + 0.5 + BEATS_PER_BAR * spb;
@@ -578,7 +618,11 @@ function hit(lane: number, eventStamp?: number) {
   synth?.pluck(n.midi, synth.ctx.currentTime, mark === "perfect");
   // From 16 in a row, a quiet third above joins every pick.
   if (r.streak >= 16 && synth) synth.pluck(pitchFor(r.song, n.bar, n.lane + 2), synth.ctx.currentTime + 0.01, false, 0.45);
-  if (r.streak === 8 || r.streak === 16) r.joined = { at: vnow(), text: r.streak === 8 ? "The band joins" : "Harmony joins" };
+  if (r.streak === 8 || r.streak === 16) {
+    r.joined = { at: vnow(), text: r.streak === 8 ? "The band joins" : "Harmony joins" };
+    // The run count settles in as each part of the band joins.
+    animate(hudStreak, reducedMotion.matches ? { opacity: [0.4, 1] } : { opacity: [0.4, 1], transform: ["translateY(-6px)", "translateY(0px)"] }, { duration: 0.24, ease: EASE });
+  }
 }
 
 function expire(r: Run) {
@@ -623,7 +667,8 @@ function frame(r: Run) {
   if (r !== run || r.finished) return;
   if (bot) botPlay(r);
   expire(r);
-  schedule(r);
+  // The band is a bonus: a sound that fails to schedule must never stop the loom.
+  try { schedule(r); } catch { /* keep weaving without that beat */ }
   draw();
   const bar = Math.floor((now() - r.t0) / r.spb / BEATS_PER_BAR);
   if (freezeBar >= 0 && bar >= freezeBar && !r.frozen) {
@@ -675,6 +720,7 @@ function finish(r: Run) {
   setHear("idle");
 
   show("result");
+  revealResult();
   $("res-grade").focus({ preventScroll: true });
   // Play the cloth back straight away: it is the point of the result screen.
   if (!bot && t.miss < t.total) {

@@ -56,6 +56,15 @@ node scripts/browser-check.ts audio x out.png 600 400            # render every 
 
 The bot is turned on with `?bot=perfect` or `?bot=sloppy` and `&auto=<song>`; it never touches saved bests.
 
+Screenshots for the README, the cover and the social image come from muted headless Chromium on a fake clock, so a whole song takes seconds:
+
+```sh
+node scripts/shots.mjs docs-new docs     # README shots, cover.png and social.png
+node scripts/shots.mjs shots after       # every screen at 390 and 1440, with and without reduced motion
+```
+
+Add `&clock` to a bot URL to have the bot play on the audio clock, the way a player does.
+
 ## Custom sounds (optional)
 
 Drop recorded sounds (for example made with ElevenLabs Sound Effects) into `public/samples/` with a `manifest.json`:
@@ -72,8 +81,9 @@ Drop recorded sounds (for example made with ElevenLabs Sound Effects) into `publ
 - `src/lib/judge.ts`: timing windows (50 ms perfect, 110 ms slipped), scoring and grades
 - `src/lib/cloth.ts`: the draft, the tie-up and the cloth renderer
 - `src/lib/audio.ts`: the synth
+- `src/lib/clock.ts`: the guard that keeps the band from scheduling a sound in the past
 - `src/scripts/game.ts`: the loom screen, input, scheduling and results
 
 ## Credits
 
-Made by David V. Kimball with Claude Code (Anthropic) as the coding tool. MIT license.
+Made by David V. Kimball with Claude Code (Anthropic) as the coding tool. MIT license. Motion (MIT) animates the menu and results; the fiber texture uses the CSS-Tricks grainy-gradient technique; type is Anybody (OFL) and icons are Lucide (ISC). Sources and licenses are in [CREDITS.md](CREDITS.md).
