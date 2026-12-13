@@ -14,6 +14,7 @@ const KEYS = ["d", "f", "j", "k"];
 const CODES = ["KeyD", "KeyF", "KeyJ", "KeyK"];
 const held = [false, false, false, false];
 const pointerLane = new Map<number, number>();
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const LEAD = 1.7; // seconds a shuttle takes to fall to the fell
 const AIM = 18; // the landing slots sit this far above the fell
 
@@ -305,8 +306,9 @@ function draw() {
   }
 
   // The beater strikes on every pick and springs back.
+  const calm = reducedMotion.matches;
   const strike = Math.max(0, 1 - (t - r.lastHit) / 0.12);
-  const by = fellY - 4 - strike * 7;
+  const by = fellY - 4 - (calm ? 0 : strike * 7);
   const pulse = Math.max(0, 1 - (((beat % 1) + 1) % 1) * 4);
   g.fillStyle = "#5a3a1e";
   g.fillRect(x0 - 14, by, clothW + 28, 12);
@@ -338,7 +340,7 @@ function draw() {
   // Cloth below the fell: newest pick on top, sliding in from the beater.
   const rows = rowsOf(r);
   const maxRows = Math.ceil((H - fellY) / cell) + 1;
-  const slide = Math.max(0, 1 - (t - r.lastHit) / 0.08);
+  const slide = calm ? 0 : Math.max(0, 1 - (t - r.lastHit) / 0.08);
   g.save();
   g.beginPath();
   g.rect(x0, fellY + 8, clothW, H - fellY);
