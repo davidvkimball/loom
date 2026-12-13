@@ -1,6 +1,6 @@
 // Every sound is synthesized with Web Audio. No audio files.
 
-export interface Bus { gain: GainNode; send: GainNode }
+export interface Bus { gain: GainNode; send: GainNode; tone: BiquadFilterNode }
 
 /** Optional recorded sounds (for example made with ElevenLabs Sound Effects), listed in public/samples/manifest.json. */
 export interface Samples {
@@ -19,6 +19,8 @@ export class Synth {
   /** Where instruments play: the current run's bus. */
   dest: AudioNode;
   send: AudioNode;
+  /** The chords play through this filter, so the band can brighten and dull at once. */
+  padIn: AudioNode;
   samples: Samples = {};
 
   constructor() {
@@ -49,17 +51,23 @@ export class Synth {
     this.verb.connect(wet).connect(this.out);
     this.dest = this.out;
     this.send = this.verb;
+    this.padIn = this.out;
   }
 
   /** Opens a fresh bus for one run, so leaving can silence everything it scheduled. */
   openBus(): Bus {
     const gain = this.ctx.createGain();
     const send = this.ctx.createGain();
+    const tone = this.ctx.createBiquadFilter();
+    tone.type = "lowpass";
+    tone.frequency.value = 1100;
+    tone.connect(gain);
     gain.connect(this.out);
     send.connect(this.verb);
     this.dest = gain;
     this.send = send;
-    return { gain, send };
+    this.padIn = tone;
+    return { gain, send, tone };
   }
 
   closeBus(bus: Bus): void {
@@ -70,7 +78,7 @@ export class Synth {
       node.gain.linearRampToValueAtTime(0, t + 0.08);
       setTimeout(() => node.disconnect(), 200);
     }
-    if (this.dest === bus.gain) { this.dest = this.out; this.send = this.verb; }
+    if (this.dest === bus.gain) { this.dest = this.out; this.send = this.verb; this.padIn = this.out; }
   }
 
 
@@ -233,17 +241,27 @@ export class Synth {
     o.start(t); o.stop(t + dur + 0.2);
   }
 
+  /** How bright the band plays, 0 (bare) to 1 (open). A drop is quick, a rise is slow. */
+  warmth(bus: Bus | null, w: number): void {
+    if (!bus) return;
+    const t = this.ctx.currentTime;
+    const f = bus.tone.frequency;
+    f.cancelScheduledValues(t);
+    f.setValueAtTime(f.value, t);
+    f.setTargetAtTime(1100 + Math.max(0, Math.min(1, w)) * 1900, t, w <= 0 ? 0.03 : 0.4);
+  }
+
   /** A soft reed-organ chord under each bar. */
-  pad(midis: number[], t: number, dur: number, cutoff = 1100): void {
+  pad(midis: number[], t: number, dur: number): void {
     const lp = this.ctx.createBiquadFilter();
     lp.type = "lowpass";
-    lp.frequency.value = cutoff;
+    lp.frequency.value = 3200;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.05, t + 0.25);
     g.gain.setTargetAtTime(0.0001, t + dur - 0.1, 0.12);
     lp.connect(g);
-    g.connect(this.dest);
+    g.connect(this.padIn);
     g.connect(this.send);
     for (const m of midis) {
       for (const det of [-6, 6]) {

@@ -429,10 +429,8 @@ function schedule(r: Run) {
       const bar = Math.floor(b / BEATS_PER_BAR);
       const inBar = b % BEATS_PER_BAR;
       const chord = chordForBar(r.song, bar);
-      // The band opens up as your run grows, and drops back to bare on a miss.
-      const warmth = Math.min(1, r.streak / 24);
       if (inBar === 0) {
-        synth.pad(chord.map((c) => r.song.root + c), at, r.spb * BEATS_PER_BAR, 1100 + warmth * 1700);
+        synth.pad(chord.map((c) => r.song.root + c), at, r.spb * BEATS_PER_BAR);
         synth.bass(r.song.root + chord[0] - 12, at, r.spb * 2);
       }
       if (inBar === 2) synth.bass(r.song.root + chord[0] - 12 + (bar % 2 ? 7 : 0), at, r.spb * 2);
@@ -519,6 +517,8 @@ function hit(lane: number, eventStamp?: number) {
   n.pick = { mark, offset };
   r.flashes.push({ lane, at: now(), mark });
   r.streak++;
+  // The band opens up as your run grows, and drops back to bare on a miss.
+  if (r.streak % 4 === 0) synth?.warmth(r.bus, r.streak / 24);
   r.lastHit = now();
   r.recent.push(offset);
   if (r.recent.length > 8) r.recent.shift();
@@ -535,6 +535,7 @@ function expire(r: Run) {
       n.done = true;
       n.pick = { mark: "miss", offset: 0 };
       r.flashes.push({ lane: n.lane, at: now(), mark: "miss" });
+      if (r.streak > 0) synth?.warmth(r.bus, 0);
       r.streak = 0;
       // One snap per frame, so a hitch can't stack a burst of them.
       if (!snapped) synth?.snap(synth.ctx.currentTime);
