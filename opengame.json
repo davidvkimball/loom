@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Loom",
+  "tagline": "auto",
+  "description": "auto",
+  "genre": "auto",
+  "kind": "game",
+  "build": {
+    "command": "pnpm run build",
+    "output": "dist"
+  },
+  "controls": "auto",
+  "players": "auto"
+}
