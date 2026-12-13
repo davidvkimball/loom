@@ -10,7 +10,8 @@ Loom is a rhythm game you play in the browser. Every note you play throws a shut
 - Keys **D F J K**, or tap a lane on a phone or tablet.
 - Every sound is synthesized live with Web Audio: plucked melody, reed-organ chords, a beater thump for the kick and a brushed shuttle for the shaker. No audio files.
 - Timing follows the music you actually hear (the audio clock's output timestamp), with an offset slider for Bluetooth headphones.
-- The band answers your playing: a run of 8 adds off-beat shuttles, 16 adds a pickup on the beater, and the chords brighten as the run grows. A miss snaps a thread and drops the band back to bare.
+- The band answers your playing: at 8 in a row the bass starts answering on the off-beats and the shuttle gets louder; at 16 a quiet harmony note joins every pick and the beater adds a pickup; the chords brighten as the run grows. A miss snaps a thread and drops the band back to bare.
+- **Hear your cloth:** when the song ends, the game plays back the melody you actually wove over the band, with a playhead running down the cloth. Gaps are silent and slipped notes land early or late.
 - Your best cloth for each song replaces the sample swatch on the menu.
 
 ## How the weave works
