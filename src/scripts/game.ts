@@ -386,6 +386,13 @@ function draw() {
     g.font = `600 64px "Iowan Old Style", Palatino, Georgia, serif`;
     g.fillStyle = "rgba(43,29,18,0.8)";
     g.fillText(String(Math.ceil(-beat)), W / 2, fellY * 0.45);
+    const hint = matchMedia("(pointer: coarse)").matches ? "Tap each lane as its shuttle meets the slot" : "Press D F J K as each shuttle meets its slot";
+    g.font = `600 ${Math.max(13, Math.min(17, laneW * 0.15))}px ui-sans-serif, system-ui, sans-serif`;
+    const hw = g.measureText(hint).width + 20;
+    g.fillStyle = "rgba(251,247,238,0.92)";
+    g.fillRect(W / 2 - hw / 2, fellY * 0.45 + 40, hw, 30);
+    g.fillStyle = "#2b1d12";
+    g.fillText(hint, W / 2, fellY * 0.45 + 56);
   }
 
   drawBolt(r, rows);
@@ -741,6 +748,8 @@ function saveCloth() {
     document.body.append(a);
     a.click();
     a.remove();
+    // Hosts that embed the game in a sandboxed iframe may block downloads: open the picture too.
+    if (window.self !== window.top) window.open(a.href, "_blank");
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }, "image/png");
 }
