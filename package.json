@@ -1,0 +1,22 @@
+{
+  "name": "loom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A rhythm game where the melody you play weaves a cloth you keep.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "node --test \"test/*.test.ts\" && tsc --noEmit && astro build",
+    "check:browser": "node scripts/browser-check.ts"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "astro": "^7.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

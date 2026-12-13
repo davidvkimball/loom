@@ -1,0 +1,146 @@
+// Every sound is synthesized with Web Audio. No audio files.
+
+const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
+
+export class Synth {
+  ctx: AudioContext;
+  out: GainNode;
+  private noise: AudioBuffer;
+  private verb: ConvolverNode;
+
+  constructor() {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.ctx = new AC({ latencyHint: "interactive" });
+    this.out = this.ctx.createGain();
+    this.out.gain.value = 0.8;
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 3;
+    this.out.connect(comp).connect(this.ctx.destination);
+
+    const len = this.ctx.sampleRate;
+    this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let k = 0; k < len; k++) d[k] = Math.random() * 2 - 1;
+
+    // A short wooden room, made from decaying noise.
+    this.verb = this.ctx.createConvolver();
+    const ir = this.ctx.createBuffer(2, Math.floor(this.ctx.sampleRate * 1.6), this.ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = ir.getChannelData(ch);
+      for (let k = 0; k < data.length; k++) data[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / data.length, 3.2);
+    }
+    this.verb.buffer = ir;
+    const wet = this.ctx.createGain();
+    wet.gain.value = 0.22;
+    this.verb.connect(wet).connect(this.out);
+  }
+
+  resume(): Promise<void> {
+    return this.ctx.state === "running" ? Promise.resolve() : this.ctx.resume();
+  }
+
+  private env(t: number, peak: number, attack: number, decay: number): GainNode {
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+    return g;
+  }
+
+  /** The player's pick: a plucked, kalimba-like tone. Bright when perfect. */
+  pluck(midi: number, t: number, bright = true): void {
+    const f = mtof(midi);
+    const g = this.env(t, bright ? 0.32 : 0.22, 0.004, 1.1);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(bright ? 5200 : 2600, t);
+    lp.frequency.exponentialRampToValueAtTime(900, t + 0.5);
+    const a = this.ctx.createOscillator();
+    a.type = "triangle";
+    a.frequency.value = f;
+    const b = this.ctx.createOscillator();
+    b.type = "sine";
+    b.frequency.value = f * 2.01;
+    const bg = this.ctx.createGain();
+    bg.gain.value = 0.25;
+    a.connect(lp);
+    b.connect(bg).connect(lp);
+    lp.connect(g);
+    g.connect(this.out);
+    g.connect(this.verb);
+    a.start(t); b.start(t);
+    a.stop(t + 1.3); b.stop(t + 1.3);
+  }
+
+  /** A dull wooden knock for a tap with no pick to meet. */
+  knock(t: number): void {
+    const o = this.ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(240, t);
+    o.frequency.exponentialRampToValueAtTime(120, t + 0.06);
+    const g = this.env(t, 0.12, 0.002, 0.08);
+    o.connect(g).connect(this.out);
+    o.start(t); o.stop(t + 0.12);
+  }
+
+  /** The beater hitting the fell: a soft low thump, used as the kick. */
+  beater(t: number, level = 0.5): void {
+    const o = this.ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(110, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+    const g = this.env(t, level, 0.003, 0.28);
+    o.connect(g).connect(this.out);
+    o.start(t); o.stop(t + 0.35);
+  }
+
+  /** The shuttle sliding through the shed: a short brushed noise. */
+  shuttle(t: number, level = 0.06): void {
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.noise;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 5200;
+    bp.Q.value = 0.9;
+    const g = this.env(t, level, 0.012, 0.07);
+    s.connect(bp).connect(g).connect(this.out);
+    s.start(t, Math.random() * 0.5, 0.12);
+  }
+
+  bass(midi: number, t: number, dur: number): void {
+    const o = this.ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.value = mtof(midi);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+    g.gain.setTargetAtTime(0.0001, t + dur * 0.7, dur * 0.12);
+    o.connect(g).connect(this.out);
+    o.start(t); o.stop(t + dur + 0.2);
+  }
+
+  /** A soft reed-organ chord under each bar. */
+  pad(midis: number[], t: number, dur: number): void {
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 1100;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.25);
+    g.gain.setTargetAtTime(0.0001, t + dur - 0.1, 0.12);
+    lp.connect(g);
+    g.connect(this.out);
+    g.connect(this.verb);
+    for (const m of midis) {
+      for (const det of [-6, 6]) {
+        const o = this.ctx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.value = mtof(m);
+        o.detune.value = det;
+        o.connect(lp);
+        o.start(t); o.stop(t + dur + 0.6);
+      }
+    }
+  }
+}

@@ -1,0 +1,559 @@
+import { SONGS, buildChart, chordForBar, songBeats, secondsPerBeat, BEATS_PER_BAR, type Song, type Note } from "../lib/songs.ts";
+import { judge, matchTap, tally, timingLine, GRADE_NOTES, GOOD, type Pick, type Mark } from "../lib/judge.ts";
+import { drawCloth, COLS, type Row } from "../lib/cloth.ts";
+import { Synth } from "../lib/audio.ts";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const params = new URLSearchParams(location.search);
+const bot = params.get("bot"); // "perfect" | "sloppy" | null
+const freezeBar = Number(params.get("freeze") ?? "-1");
+
+const KEYS = ["d", "f", "j", "k"];
+const LEAD = 1.7; // seconds a shuttle takes to fall to the fell
+
+const store = {
+  get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
+};
+
+interface Live extends Note { time: number; done: boolean; pick?: Pick }
+
+interface Run {
+  song: Song;
+  notes: Live[];
+  t0: number;
+  spb: number;
+  end: number;
+  stray: number;
+  scheduledBeat: number;
+  flashes: { lane: number; at: number; mark: Mark | "stray" }[];
+  finished: boolean;
+  audioOffset: number;
+  frozen: boolean;
+}
+
+let synth: Synth | null = null;
+let run: Run | null = null;
+let perfBase = performance.now();
+let useAudioClock = false;
+let calibMs = Number(store.get("loom:calib") ?? "0") || 0;
+
+function now(): number {
+  if (useAudioClock && synth) {
+    const lat = (synth.ctx.outputLatency || synth.ctx.baseLatency || 0);
+    return synth.ctx.currentTime - lat;
+  }
+  return (performance.now() - perfBase) / 1000;
+}
+const audioAt = (t: number) => t + (run?.audioOffset ?? 0);
+
+// ---------- screens ----------
+
+const screens = { menu: $("menu"), play: $("play"), result: $("result") };
+function show(name: keyof typeof screens) {
+  for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
+  document.body.dataset.screen = name;
+}
+
+// ---------- menu ----------
+
+function perfectRows(song: Song, max = 999): Row[] {
+  return buildChart(song).slice(0, max).map((n) => ({ lane: n.lane, mark: "perfect" as Mark, weft: song.wefts[n.section] }));
+}
+
+function bestFor(id: string): { score: number; grade: string } | null {
+  const raw = store.get(`loom:best:${id}`);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+function renderMenu() {
+  const list = $("songs");
+  list.innerHTML = "";
+  SONGS.forEach((song, k) => {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.className = "song";
+    btn.type = "button";
+    btn.dataset.song = song.id;
+    const best = bestFor(song.id);
+    const notes = buildChart(song).length;
+    btn.innerHTML = `
+      <canvas class="swatch" width="168" height="120" aria-hidden="true"></canvas>
+      <span class="song-text">
+        <span class="song-num">No. ${k + 1}</span>
+        <span class="song-title">${song.title}</span>
+        <span class="song-blurb">${song.blurb}</span>
+        <span class="song-meta">${song.bpm} bpm · ${notes} picks · ${song.level}</span>
+        <span class="song-best">${best ? `Best: ${best.grade}, ${best.score}` : "Not woven yet"}</span>
+      </span>`;
+    btn.setAttribute("aria-label", `${song.title}, ${song.bpm} beats per minute, ${song.level}. ${best ? `Best ${best.grade}, ${best.score}.` : "Not woven yet."}`);
+    btn.addEventListener("click", () => start(song));
+    li.append(btn);
+    list.append(li);
+    const cv = btn.querySelector("canvas")!;
+    const ctx = cv.getContext("2d")!;
+    drawCloth(ctx, perfectRows(song, 30), { x: 0, y: 0, cell: 4, warp: song.warp });
+  });
+}
+
+// ---------- canvas ----------
+
+const canvas = $<HTMLCanvasElement>("loom");
+const g = canvas.getContext("2d")!;
+const bolt = $<HTMLCanvasElement>("bolt");
+const bg = bolt.getContext("2d")!;
+let W = 0, H = 0, dpr = 1;
+
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  const r = canvas.getBoundingClientRect();
+  W = r.width; H = r.height;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  const br = bolt.getBoundingClientRect();
+  bolt.width = Math.max(1, Math.round(br.width * dpr));
+  bolt.height = Math.max(1, Math.round(br.height * dpr));
+}
+window.addEventListener("resize", () => { if (run) resize(); });
+
+function layout() {
+  const cell = Math.max(4, Math.floor(Math.min(W - 24, 560) / COLS));
+  const clothW = cell * COLS;
+  const x0 = Math.round((W - clothW) / 2);
+  const fellY = Math.round(H * 0.66);
+  const laneW = clothW / 4;
+  return { cell, clothW, x0, fellY, laneW };
+}
+
+function laneAt(clientX: number): number {
+  const r = canvas.getBoundingClientRect();
+  const { x0, laneW } = layout();
+  const lane = Math.floor((clientX - r.left - x0) / laneW);
+  return Math.max(0, Math.min(3, lane));
+}
+
+function rowsOf(r: Run): Row[] {
+  const rows: Row[] = [];
+  for (const n of r.notes) if (n.done && n.pick) rows.push({ lane: n.lane, mark: n.pick.mark, weft: r.song.wefts[n.section] });
+  return rows;
+}
+
+function shuttle(x: number, y: number, w: number, weft: string, alpha: number) {
+  const h = Math.max(10, w * 0.2);
+  g.globalAlpha = alpha;
+  g.fillStyle = "#7a4e2a";
+  g.beginPath();
+  g.moveTo(x - w / 2, y);
+  g.quadraticCurveTo(x - w * 0.3, y - h / 2, x, y - h / 2);
+  g.quadraticCurveTo(x + w * 0.3, y - h / 2, x + w / 2, y);
+  g.quadraticCurveTo(x + w * 0.3, y + h / 2, x, y + h / 2);
+  g.quadraticCurveTo(x - w * 0.3, y + h / 2, x - w / 2, y);
+  g.fill();
+  g.fillStyle = "#a8743f";
+  g.fillRect(x - w * 0.32, y - h * 0.12, w * 0.64, h * 0.12);
+  g.fillStyle = "#2b1d12";
+  g.fillRect(x - w * 0.2, y - h * 0.28, w * 0.4, h * 0.56);
+  g.fillStyle = weft;
+  g.fillRect(x - w * 0.17, y - h * 0.22, w * 0.34, h * 0.44);
+  g.globalAlpha = 1;
+}
+
+function draw() {
+  const r = run!;
+  const t = now();
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const { cell, clothW, x0, fellY, laneW } = layout();
+  const speed = (fellY - 24) / LEAD;
+  const beat = (t - r.t0) / r.spb;
+
+  // The open warp: a shaded shed behind cream threads.
+  const shed = g.createLinearGradient(0, 0, 0, fellY);
+  shed.addColorStop(0, "rgba(201,180,145,0)");
+  shed.addColorStop(0.25, "rgba(201,180,145,0.55)");
+  shed.addColorStop(1, "rgba(176,150,112,0.85)");
+  g.fillStyle = shed;
+  g.fillRect(x0, 0, clothW, fellY);
+  g.fillStyle = "rgba(60,40,20,0.06)";
+  for (let l = 1; l < 4; l += 2) g.fillRect(x0 + l * laneW, 0, laneW, fellY);
+
+  // Warp threads: a dark edge, then the thread.
+  for (let x = 0; x < COLS; x++) {
+    const px = x0 + x * cell + cell / 2;
+    g.strokeStyle = "rgba(70,48,26,0.35)";
+    g.lineWidth = Math.max(1.5, cell * 0.42);
+    g.beginPath(); g.moveTo(px, 0); g.lineTo(px, fellY); g.stroke();
+    g.strokeStyle = r.song.warp;
+    g.lineWidth = Math.max(1, cell * 0.26);
+    g.beginPath(); g.moveTo(px, 0); g.lineTo(px, fellY); g.stroke();
+  }
+
+  // Beat lines that drift down with the music.
+  g.strokeStyle = "rgba(60,40,20,0.12)";
+  g.lineWidth = 1;
+  for (let b = Math.ceil(beat); b < beat + LEAD / r.spb + 1; b++) {
+    const y = fellY - (r.t0 + b * r.spb - t) * speed;
+    if (y < 0 || y > fellY) continue;
+    g.globalAlpha = b % BEATS_PER_BAR === 0 ? 1 : 0.45;
+    g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + clothW, y); g.stroke();
+  }
+  g.globalAlpha = 1;
+
+  // Lane press flashes.
+  for (const f of r.flashes) {
+    const age = t - f.at;
+    if (age > 0.35) continue;
+    const a = 1 - age / 0.35;
+    g.fillStyle = f.mark === "perfect" ? `rgba(255,248,230,${0.55 * a})` : f.mark === "miss" || f.mark === "stray" ? `rgba(120,40,30,${0.18 * a})` : `rgba(255,240,210,${0.3 * a})`;
+    g.fillRect(x0 + f.lane * laneW, fellY - 70, laneW, 70);
+  }
+
+  // Shuttles.
+  for (const n of r.notes) {
+    if (n.done) continue;
+    const dt = n.time - t;
+    if (dt > LEAD + 0.2) break;
+    const y = fellY - dt * speed;
+    const cx = x0 + (n.lane + 0.5) * laneW;
+    shuttle(cx, y, laneW * 0.78, r.song.wefts[n.section], dt < -0.02 ? Math.max(0, 1 + dt * 8) : 1);
+  }
+
+  // Cloth below the fell: newest pick on top.
+  const rows = rowsOf(r);
+  const maxRows = Math.ceil((H - fellY) / cell);
+  drawCloth(g, rows, { x: x0, y: fellY + 8, cell, warp: r.song.warp, newestFirst: true, max: maxRows });
+  // Fade the cloth into the floor.
+  const grad = g.createLinearGradient(0, H - 60, 0, H);
+  grad.addColorStop(0, "rgba(243,236,222,0)");
+  grad.addColorStop(1, "rgba(243,236,222,1)");
+  g.fillStyle = grad;
+  g.fillRect(x0 - 2, H - 60, clothW + 4, 60);
+
+  // The beater (reed) at the fell, with the keys.
+  const pulse = Math.max(0, 1 - ((beat % 1) + 1) % 1 * 4);
+  g.fillStyle = "#5a3a1e";
+  g.fillRect(x0 - 14, fellY - 4, clothW + 28, 12);
+  g.fillStyle = `rgba(255,236,200,${0.25 * pulse})`;
+  g.fillRect(x0 - 14, fellY - 4, clothW + 28, 12);
+  g.font = `600 ${Math.max(11, Math.min(15, laneW * 0.14))}px ui-sans-serif, system-ui, sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  for (let l = 0; l < 4; l++) {
+    const cx = x0 + (l + 0.5) * laneW;
+    g.fillStyle = "#f3ecde";
+    g.fillRect(cx - 13, fellY - 13, 26, 26);
+    g.strokeStyle = "#5a3a1e";
+    g.lineWidth = 2;
+    g.strokeRect(cx - 13, fellY - 13, 26, 26);
+    g.fillStyle = "#2b1d12";
+    g.fillText(KEYS[l].toUpperCase(), cx, fellY + 1);
+  }
+
+  // Marks.
+  g.font = `italic 600 ${Math.max(13, Math.min(18, laneW * 0.16))}px "Iowan Old Style", Palatino, Georgia, serif`;
+  for (const f of r.flashes) {
+    const age = t - f.at;
+    if (age > 0.6 || f.mark === "stray") continue;
+    g.globalAlpha = 1 - age / 0.6;
+    g.fillStyle = f.mark === "perfect" ? "#2b1d12" : f.mark === "miss" ? "#9e2b25" : "#7a5a3a";
+    g.fillText(f.mark, x0 + (f.lane + 0.5) * laneW, fellY - 34 - age * 30);
+  }
+  g.globalAlpha = 1;
+
+  // Count-in.
+  if (beat < 0 && beat > -BEATS_PER_BAR) {
+    g.font = `600 64px "Iowan Old Style", Palatino, Georgia, serif`;
+    g.fillStyle = "rgba(43,29,18,0.8)";
+    g.fillText(String(Math.ceil(-beat)), W / 2, fellY * 0.45);
+  }
+
+  drawBolt(r, rows);
+}
+
+function drawBolt(r: Run, rows: Row[]) {
+  if (!bolt.offsetParent) return;
+  const bw = bolt.width / dpr, bh = bolt.height / dpr;
+  bg.setTransform(dpr, 0, 0, dpr, 0, 0);
+  bg.clearRect(0, 0, bw, bh);
+  const total = r.notes.length;
+  const cell = Math.max(1, Math.min(Math.floor(bw / COLS), bh / total));
+  const x = Math.round((bw - cell * COLS) / 2);
+  bg.strokeStyle = "rgba(90,58,30,0.25)";
+  bg.setLineDash([3, 3]);
+  bg.strokeRect(x - 0.5, 0.5, cell * COLS + 1, total * cell);
+  bg.setLineDash([]);
+  drawCloth(bg, rows, { x, y: 1, cell, warp: r.song.warp });
+}
+
+// ---------- audio scheduling ----------
+
+function schedule(r: Run) {
+  if (!synth) return;
+  const horizon = now() + 0.25;
+  const total = songBeats(r.song);
+  while (r.scheduledBeat <= total) {
+    const b = r.scheduledBeat;
+    const t = r.t0 + b * r.spb;
+    if (t > horizon) break;
+    const at = audioAt(t);
+    if (b < 0) {
+      synth.beater(at, b === -BEATS_PER_BAR ? 0.45 : 0.3);
+      synth.shuttle(at, 0.08);
+    } else if (b === total) {
+      const chord = chordForBar(r.song, 0);
+      synth.pad(chord.map((c) => r.song.root + c), at, 2.6);
+      synth.bass(r.song.root - 12, at, 2.4);
+      synth.beater(at, 0.6);
+    } else {
+      const bar = Math.floor(b / BEATS_PER_BAR);
+      const inBar = b % BEATS_PER_BAR;
+      const chord = chordForBar(r.song, bar);
+      if (inBar === 0) {
+        synth.pad(chord.map((c) => r.song.root + c), at, r.spb * BEATS_PER_BAR);
+        synth.bass(r.song.root + chord[0] - 12, at, r.spb * 2);
+      }
+      if (inBar === 2) synth.bass(r.song.root + chord[0] - 12 + (bar % 2 ? 7 : 0), at, r.spb * 2);
+      if (inBar === 0 || inBar === 2) synth.beater(at, 0.5);
+      synth.shuttle(at, inBar % 2 ? 0.05 : 0.07);
+      synth.shuttle(audioAt(t + r.spb / 2), 0.035);
+    }
+    r.scheduledBeat++;
+  }
+}
+
+// ---------- play ----------
+
+async function start(song: Song) {
+  if (!synth) {
+    try { synth = new Synth(); } catch { synth = null; }
+  }
+  // Some browsers never settle resume() without a click, so wait at most 400 ms.
+  try { await Promise.race([synth?.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
+  useAudioClock = !bot && !!synth && synth.ctx.state === "running";
+  perfBase = performance.now();
+  const spb = secondsPerBeat(song);
+  const t0 = now() + 0.5 + BEATS_PER_BAR * spb;
+  const notes: Live[] = buildChart(song).map((n) => ({ ...n, time: t0 + n.beat * spb, done: false }));
+  run = {
+    song, notes, t0, spb,
+    end: t0 + songBeats(song) * spb + 1.2,
+    stray: 0,
+    scheduledBeat: -BEATS_PER_BAR,
+    flashes: [],
+    finished: false,
+    audioOffset: synth && !useAudioClock ? synth.ctx.currentTime - now() : 0,
+    frozen: false,
+  };
+  $("hud-title").textContent = song.title;
+  $("hud-meta").textContent = `${song.bpm} bpm · ${notes.length} picks`;
+  show("play");
+  resize();
+  canvas.focus({ preventScroll: true });
+  requestAnimationFrame(frame);
+}
+
+function hit(lane: number, eventStamp?: number) {
+  const r = run;
+  if (!r || r.finished) return;
+  const lag = eventStamp != null ? Math.max(0, (performance.now() - eventStamp) / 1000) : 0;
+  const tap = now() - lag - calibMs / 1000;
+  const k = matchTap(r.notes, lane, tap);
+  if (k < 0) {
+    r.stray++;
+    r.flashes.push({ lane, at: now(), mark: "stray" });
+    synth?.knock(synth.ctx.currentTime);
+    return;
+  }
+  const n = r.notes[k];
+  const offset = tap - n.time;
+  const mark = judge(offset)!;
+  n.done = true;
+  n.pick = { mark, offset };
+  r.flashes.push({ lane, at: now(), mark });
+  synth?.pluck(n.midi, synth.ctx.currentTime, mark === "perfect");
+}
+
+function expire(r: Run) {
+  const t = now() - calibMs / 1000;
+  for (const n of r.notes) {
+    if (n.done) continue;
+    if (n.time > t) break;
+    if (t - n.time > GOOD) {
+      n.done = true;
+      n.pick = { mark: "miss", offset: 0 };
+      r.flashes.push({ lane: n.lane, at: now(), mark: "miss" });
+    }
+  }
+  if (r.flashes.length > 40) r.flashes.splice(0, r.flashes.length - 40);
+}
+
+function botPlay(r: Run) {
+  const t = now();
+  for (const n of r.notes) {
+    if (n.done) continue;
+    if (n.time > t + 0.2) break;
+    const seed = Math.sin(n.i * 12.9898 + r.song.bpm) * 43758.5453;
+    const rnd = seed - Math.floor(seed);
+    let off = (rnd - 0.5) * 0.03;
+    if (bot === "sloppy") {
+      if (rnd < 0.18) continue; // let it pass: a miss
+      off = (rnd - 0.5) * 0.2;
+    }
+    if (t >= n.time + off) {
+      const saved = calibMs; calibMs = 0;
+      const before = performance.now();
+      hit(n.lane, before - (t - (n.time + off)) * 1000);
+      calibMs = saved;
+    }
+  }
+}
+
+function frame() {
+  const r = run;
+  if (!r || r.finished) return;
+  if (bot) botPlay(r);
+  expire(r);
+  schedule(r);
+  draw();
+  const bar = Math.floor((now() - r.t0) / r.spb / BEATS_PER_BAR);
+  if (freezeBar >= 0 && bar >= freezeBar && !r.frozen) {
+    r.frozen = true;
+    report({ frozen: bar });
+    return;
+  }
+  if (now() >= r.end) { finish(r); return; }
+  requestAnimationFrame(frame);
+}
+
+function report(data: unknown) {
+  if (!bot) return;
+  fetch("/__done", { method: "POST", body: JSON.stringify(data) }).catch(() => {});
+}
+
+// ---------- result ----------
+
+function finish(r: Run) {
+  r.finished = true;
+  const picks = r.notes.map((n) => n.pick ?? { mark: "miss" as Mark, offset: 0 });
+  const t = tally(picks, r.stray);
+  const prev = bestFor(r.song.id);
+  const isBest = !prev || t.score > prev.score;
+  if (isBest) store.set(`loom:best:${r.song.id}`, JSON.stringify({ score: t.score, grade: t.grade }));
+
+  $("res-song").textContent = `${r.song.title} · ${r.song.bpm} bpm`;
+  $("res-grade").textContent = t.grade;
+  $("res-note").textContent = GRADE_NOTES[t.grade];
+  $("res-score").textContent = String(t.score);
+  $("res-best").textContent = isBest && prev ? "New best" : prev ? `Best ${prev.score}` : "First bolt";
+  $("res-perfect").textContent = String(t.perfect);
+  $("res-good").textContent = String(t.good);
+  $("res-miss").textContent = String(t.miss);
+  $("res-run").textContent = String(t.longest);
+  $("res-timing").textContent = t.miss === t.total ? "No picks reached the cloth this time." : timingLine(t.meanOffsetMs);
+
+  const rows = rowsOf(r);
+  const cv = $<HTMLCanvasElement>("res-cloth");
+  const cell = 5;
+  cv.width = COLS * cell;
+  cv.height = Math.max(1, rows.length * cell);
+  const cx = cv.getContext("2d")!;
+  drawCloth(cx, rows, { x: 0, y: 0, cell, warp: r.song.warp });
+  lastBolt = { song: r.song, rows, grade: t.grade, score: t.score };
+
+  show("result");
+  $("res-again").focus({ preventScroll: true });
+  report({ song: r.song.id, ...t });
+}
+
+let lastBolt: { song: Song; rows: Row[]; grade: string; score: number } | null = null;
+
+function saveCloth() {
+  if (!lastBolt) return;
+  const { song, rows, grade, score } = lastBolt;
+  const cell = 10, pad = 40, label = 120;
+  const cv = document.createElement("canvas");
+  cv.width = COLS * cell + pad * 2;
+  cv.height = rows.length * cell + pad * 2 + label;
+  const c = cv.getContext("2d")!;
+  c.fillStyle = "#f3ecde";
+  c.fillRect(0, 0, cv.width, cv.height);
+  drawCloth(c, rows, { x: pad, y: pad, cell, warp: song.warp });
+  const ly = pad + rows.length * cell + 30;
+  c.fillStyle = "#2b1d12";
+  c.font = `600 30px "Iowan Old Style", Palatino, Georgia, serif`;
+  c.fillText(`${song.title}`, pad, ly + 28);
+  c.font = `16px ui-sans-serif, system-ui, sans-serif`;
+  c.fillStyle = "#5a3a1e";
+  const date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  c.fillText(`${grade} · ${score} · ${song.bpm} bpm · woven ${date} on Loom`, pad, ly + 58);
+  cv.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `loom-${song.id}-${score}.png`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }, "image/png");
+}
+
+function toMenu() {
+  if (run) run.finished = true;
+  run = null;
+  renderMenu();
+  show("menu");
+  (document.querySelector(".song") as HTMLElement | null)?.focus({ preventScroll: true });
+}
+
+// ---------- input ----------
+
+window.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (document.body.dataset.screen === "play") {
+    const lane = KEYS.indexOf(key);
+    if (lane >= 0) { e.preventDefault(); if (!e.repeat) hit(lane, e.timeStamp); return; }
+    if (key === "escape") { e.preventDefault(); toMenu(); }
+    return;
+  }
+  if (document.body.dataset.screen === "result") {
+    if (key === "escape") { e.preventDefault(); toMenu(); }
+    else if (key === "r") { e.preventDefault(); if (lastBolt) start(lastBolt.song); }
+  }
+});
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  hit(laneAt(e.clientX), e.timeStamp);
+});
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+$("quit").addEventListener("click", toMenu);
+$("res-again").addEventListener("click", () => { if (lastBolt) start(lastBolt.song); });
+$("res-menu").addEventListener("click", toMenu);
+$("res-save").addEventListener("click", saveCloth);
+
+const calib = $<HTMLInputElement>("calib");
+const calibOut = $("calib-out");
+function showCalib() {
+  calibOut.textContent = calibMs === 0 ? "0 ms" : `${calibMs > 0 ? "+" : ""}${calibMs} ms`;
+}
+calib.value = String(calibMs);
+showCalib();
+calib.addEventListener("input", () => {
+  calibMs = Number(calib.value) || 0;
+  store.set("loom:calib", String(calibMs));
+  showCalib();
+});
+
+renderMenu();
+show("menu");
+
+const auto = params.get("auto");
+if (auto) {
+  const song = SONGS.find((s) => s.id === auto);
+  if (song) start(song);
+}
