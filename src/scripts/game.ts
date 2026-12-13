@@ -632,7 +632,11 @@ function finish(r: Run) {
 
   show("result");
   $("res-grade").focus({ preventScroll: true });
-  report({ song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" });
+  const done = { song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" };
+  if (bot && params.has("hear")) {
+    // Headless check of the replay: start it and report whether it is running.
+    hearCloth().then(() => report({ ...done, hear: replay ? "playing" : "none", head: !$("playhead").hidden }), (e) => report({ ...done, error: String(e) }));
+  } else report(done);
 }
 
 let lastBolt: { song: Song; rows: Row[]; grade: string; score: number; notes: Live[] } | null = null;
