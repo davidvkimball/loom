@@ -658,7 +658,7 @@ function finish(r: Run) {
   // Play the cloth back straight away: it is the point of the result screen.
   if (!bot && t.miss < t.total) {
     const token = replayToken;
-    autoHear = window.setTimeout(() => { if (token === replayToken && document.body.dataset.screen === "result" && !replay) void hearCloth(); }, 900);
+    autoHear = window.setTimeout(() => { if (token === replayToken && document.body.dataset.screen === "result" && !replay) void hearCloth(); }, 2200);
   }
   const done = { song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" };
   if (bot && params.has("hear")) {
