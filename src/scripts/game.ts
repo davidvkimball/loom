@@ -55,14 +55,17 @@ const latency = (s: Synth) => s.ctx.outputLatency || s.ctx.baseLatency || 0;
 
 /** Game time: on the audio clock, the moment of music the player hears right now. */
 function now(): number {
-  if (useAudioClock && synth) {
-    const ts = synth.ctx.getOutputTimestamp?.();
-    if (ts && ts.contextTime != null && ts.performanceTime) {
-      return ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
-    }
-    return synth.ctx.currentTime - latency(synth);
-  }
+  if (useAudioClock && synth) return heard(synth);
   return (performance.now() - perfBase) / 1000;
+}
+
+/** The context time of the sound reaching the speakers right now. */
+function heard(s: Synth): number {
+  const ts = s.ctx.getOutputTimestamp?.();
+  if (ts && ts.contextTime != null && ts.performanceTime) {
+    return ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
+  }
+  return s.ctx.currentTime - latency(s);
 }
 /** What the player sees: game time shifted by the offset slider. */
 const vnow = () => now() - calibMs / 1000;
@@ -159,7 +162,8 @@ function layout() {
   const cell = Math.max(4, Math.floor(Math.min(W - 24, 560) / COLS));
   const clothW = cell * COLS;
   const x0 = Math.round((W - clothW) / 2);
-  const fellY = Math.round(H * 0.66);
+  // On wide screens the beater sits higher, so more of the cloth shows while you play.
+  const fellY = Math.round(H * (W >= 1100 ? 0.56 : 0.66));
   const laneW = clothW / 4;
   return { cell, clothW, x0, fellY, laneW };
 }
@@ -392,14 +396,15 @@ function drawBolt(r: Run, rows: Row[]) {
   const bw = bolt.width / dpr, bh = bolt.height / dpr;
   bg.setTransform(dpr, 0, 0, dpr, 0, 0);
   bg.clearRect(0, 0, bw, bh);
-  const total = r.notes.length;
-  const cell = Math.max(1, Math.min(Math.floor(bw / COLS), bh / total));
+  // Fill the panel's width; once the bolt is taller than the panel, show its newest part.
+  const cell = Math.max(2, Math.floor(bw / COLS));
+  const fit = Math.floor((bh - 2) / cell);
   const x = Math.round((bw - cell * COLS) / 2);
   bg.strokeStyle = "rgba(90,58,30,0.25)";
   bg.setLineDash([3, 3]);
-  bg.strokeRect(x - 0.5, 0.5, cell * COLS + 1, total * cell);
+  bg.strokeRect(x - 0.5, 0.5, cell * COLS + 1, Math.min(r.notes.length, fit) * cell);
   bg.setLineDash([]);
-  drawCloth(bg, rows, { x, y: 1, cell, warp: r.song.warp });
+  drawCloth(bg, rows.slice(Math.max(0, rows.length - fit)), { x, y: 1, cell, warp: r.song.warp });
 }
 
 // ---------- audio scheduling ----------
@@ -454,6 +459,7 @@ let audioSynced = false;
 
 async function start(song: Song) {
   const token = ++startToken;
+  stopReplay();
   stopRun();
   releaseAll();
   if (!synth) {
@@ -621,14 +627,77 @@ function finish(r: Run) {
   cv.height = Math.max(1, rows.length * cell);
   const cx = cv.getContext("2d")!;
   drawCloth(cx, rows, { x: 0, y: 0, cell, warp: r.song.warp });
-  lastBolt = { song: r.song, rows, grade: t.grade, score: t.score };
+  lastBolt = { song: r.song, rows, grade: t.grade, score: t.score, notes: r.notes };
+  $("res-hear").textContent = "Hear your cloth";
 
   show("result");
   $("res-grade").focus({ preventScroll: true });
   report({ song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" });
 }
 
-let lastBolt: { song: Song; rows: Row[]; grade: string; score: number } | null = null;
+let lastBolt: { song: Song; rows: Row[]; grade: string; score: number; notes: Live[] } | null = null;
+
+// ---------- hear your cloth ----------
+
+let replay: { bus: Bus; raf: number; base: number; spb: number } | null = null;
+
+function stopReplay() {
+  if (!replay) return;
+  cancelAnimationFrame(replay.raf);
+  synth?.closeBus(replay.bus);
+  replay = null;
+  $("playhead").hidden = true;
+  $("res-hear").textContent = "Hear your cloth";
+}
+
+/** Plays back the melody you wove over the band: slips off-time, gaps silent. */
+async function hearCloth() {
+  if (replay) { stopReplay(); return; }
+  if (!lastBolt) return;
+  if (!synth) { try { synth = new Synth(); } catch { return; } }
+  try { await Promise.race([synth.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
+  const { song, notes } = lastBolt;
+  const spb = secondsPerBeat(song);
+  const bus = synth.openBus();
+  synth.warmth(bus, 0.6);
+  const base = synth.ctx.currentTime + 0.3;
+  const total = songBeats(song);
+  for (let b = 0; b <= total; b++) {
+    const at = base + b * spb;
+    const bar = Math.floor(b / BEATS_PER_BAR), inBar = b % BEATS_PER_BAR;
+    const chord = chordForBar(song, b === total ? 0 : bar);
+    if (b === total) { synth.pad(chord.map((c) => song.root + c), at, 2.6); synth.bass(song.root - 12, at, 2.4); synth.beater(at, 0.6); break; }
+    if (inBar === 0) { synth.pad(chord.map((c) => song.root + c), at, spb * BEATS_PER_BAR); synth.bass(song.root + chord[0] - 12, at, spb * 2); }
+    if (inBar === 2) synth.bass(song.root + chord[0] - 12 + (bar % 2 ? 7 : 0), at, spb * 2);
+    if (inBar === 0 || inBar === 2) synth.beater(at, 0.45);
+    synth.shuttle(at, 0.05);
+  }
+  for (const n of notes) {
+    if (!n.pick || n.pick.mark === "miss") continue;
+    synth.pluck(n.midi, Math.max(base, base + n.beat * spb + n.pick.offset), n.pick.mark === "perfect");
+  }
+  replay = { bus, raf: 0, base, spb };
+  $("res-hear").textContent = "Stop";
+  const head = $("playhead");
+  const wrap = $("res-cloth-wrap");
+  const cv = $<HTMLCanvasElement>("res-cloth");
+  head.hidden = false;
+  const tick = () => {
+    if (!replay || !synth) return;
+    const beat = (heard(synth) - replay.base) / replay.spb;
+    // Find the row being played: the last note at or before this beat.
+    let k = -1;
+    for (let i = 0; i < notes.length && notes[i].beat <= beat; i++) k = i;
+    const rowH = cv.clientHeight / Math.max(1, notes.length);
+    const y = cv.offsetTop + Math.max(0, k) * rowH;
+    head.style.transform = `translateY(${y}px)`;
+    head.style.height = `${Math.max(2, rowH)}px`;
+    if (y < wrap.scrollTop + 40 || y > wrap.scrollTop + wrap.clientHeight - 60) wrap.scrollTop = y - wrap.clientHeight / 3;
+    if (beat > songBeats(lastBolt!.song) + 2) { stopReplay(); return; }
+    replay.raf = requestAnimationFrame(tick);
+  };
+  replay.raf = requestAnimationFrame(tick);
+}
 
 function saveCloth() {
   if (!lastBolt) return;
@@ -665,6 +734,7 @@ function saveCloth() {
 }
 
 function toMenu() {
+  stopReplay();
   startToken++;
   stopRun();
   releaseAll();
@@ -724,6 +794,7 @@ $("quit").addEventListener("click", toMenu);
 $("res-again").addEventListener("click", () => { if (lastBolt) start(lastBolt.song); });
 $("res-menu").addEventListener("click", toMenu);
 $("res-save").addEventListener("click", saveCloth);
+$("res-hear").addEventListener("click", () => { void hearCloth(); });
 
 const calib = $<HTMLInputElement>("calib");
 const calibOut = $("calib-out");

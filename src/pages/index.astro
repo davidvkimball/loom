@@ -62,7 +62,8 @@ const description = "A rhythm game where every note you play throws a shuttle. P
     </section>
 
     <section id="result" class="result" hidden aria-labelledby="res-grade">
-      <div class="res-cloth-wrap">
+      <div id="res-cloth-wrap" class="res-cloth-wrap">
+        <div id="playhead" class="playhead" hidden></div>
         <canvas id="res-cloth" class="res-cloth" role="img" aria-label="Your finished cloth"></canvas>
       </div>
       <div class="res-card" aria-live="polite">
@@ -78,7 +79,8 @@ const description = "A rhythm game where every note you play throws a shuttle. P
         </dl>
         <p id="res-timing" class="res-timing"></p>
         <div class="res-actions">
-          <button id="res-save" class="primary" type="button">Save the cloth</button>
+          <button id="res-hear" class="primary" type="button">Hear your cloth</button>
+          <button id="res-save" class="ghost" type="button">Save the cloth</button>
           <button id="res-again" class="ghost" type="button">Weave again <kbd>R</kbd></button>
           <button id="res-menu" class="ghost" type="button">All bolts <kbd>Esc</kbd></button>
         </div>
@@ -233,7 +235,8 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   @media (min-width: 860px) {
     .result { grid-template-columns: auto minmax(0, 1fr); gap: 4rem; align-items: center; height: 100%; }
   }
-  .res-cloth-wrap { justify-self: center; max-height: 80vh; overflow: auto; padding: 14px; background: #fbf7ee; border-radius: 4px; box-shadow: 0 10px 30px rgba(43,29,18,0.18); }
+  .res-cloth-wrap { position: relative; justify-self: center; max-height: 80vh; overflow: auto; padding: 14px; background: #fbf7ee; border-radius: 4px; box-shadow: 0 10px 30px rgba(43,29,18,0.18); }
+  .playhead { position: absolute; left: 6px; right: 6px; top: 0; border-left: 4px solid #9e2b25; border-right: 4px solid #9e2b25; background: rgba(255,250,236,0.35); pointer-events: none; }
   .res-cloth { display: block; width: 210px; max-width: 100%; height: auto; image-rendering: pixelated; }
   @media (max-width: 859px) { .res-cloth-wrap { max-height: 32vh; } .result { gap: 1.25rem; } }
   .res-grade:focus { outline: none; }
