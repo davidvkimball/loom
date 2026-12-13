@@ -78,6 +78,22 @@ function perfectRows(song: Song, max = 999): Row[] {
   return buildChart(song).slice(0, max).map((n) => ({ lane: n.lane, mark: "perfect" as Mark, weft: song.wefts[n.section] }));
 }
 
+const MARK_CODE: Record<Mark, string> = { perfect: "p", early: "e", late: "l", miss: "m" };
+const CODE_MARK: Record<string, Mark> = { p: "perfect", e: "early", l: "late", m: "miss" };
+
+/** Your best cloth for a song, stored as lane digit + mark letter per pick. */
+function savedCloth(song: Song): Row[] | null {
+  const raw = store.get(`loom:cloth:${song.id}`);
+  if (!raw || !/^([0-3][pelm])+$/.test(raw)) return null;
+  const notes = buildChart(song);
+  const rows: Row[] = [];
+  for (let k = 0; k < raw.length; k += 2) {
+    const n = notes[k / 2];
+    rows.push({ lane: Number(raw[k]), mark: CODE_MARK[raw[k + 1]], weft: song.wefts[n?.section ?? 0] });
+  }
+  return rows;
+}
+
 function bestFor(id: string): { score: number; grade: string } | null {
   const raw = store.get(`loom:best:${id}`);
   if (!raw) return null;
@@ -102,7 +118,7 @@ function renderMenu() {
         <span class="song-title">${song.title}</span>
         <span class="song-blurb">${song.blurb}</span>
         <span class="song-meta">${song.bpm} bpm · ${notes} picks · ${song.level}</span>
-        <span class="song-best">${best ? `Best: ${best.grade}, ${best.score}` : "Not woven yet"}</span>
+        <span class="song-best">${best ? `Best: ${best.grade}, ${best.score} · your cloth` : "Not woven yet"}</span>
       </span>`;
     btn.setAttribute("aria-label", `${song.title}, ${song.bpm} beats per minute, ${song.level}. ${best ? `Best ${best.grade}, ${best.score}.` : "Not woven yet."}`);
     btn.addEventListener("click", () => start(song));
@@ -110,7 +126,8 @@ function renderMenu() {
     list.append(li);
     const cv = btn.querySelector("canvas")!;
     const ctx = cv.getContext("2d")!;
-    drawCloth(ctx, perfectRows(song, 30), { x: 0, y: 0, cell: 4, warp: song.warp });
+    const mine = savedCloth(song);
+    drawCloth(ctx, (mine ?? perfectRows(song)).slice(0, 30), { x: 0, y: 0, cell: 4, warp: song.warp });
   });
 }
 
@@ -574,7 +591,10 @@ function finish(r: Run) {
   const t = tally(picks, r.stray);
   const prev = bestFor(r.song.id);
   const isBest = !prev || t.score > prev.score;
-  if (isBest && !bot) store.set(`loom:best:${r.song.id}`, JSON.stringify({ score: t.score, grade: t.grade }));
+  if (isBest && !bot) {
+    store.set(`loom:best:${r.song.id}`, JSON.stringify({ score: t.score, grade: t.grade }));
+    store.set(`loom:cloth:${r.song.id}`, r.notes.map((n) => `${n.lane}${MARK_CODE[(n.pick ?? { mark: "miss" as Mark }).mark]}`).join(""));
+  }
 
   $("res-song").textContent = `${r.song.title} · ${r.song.bpm} bpm`;
   $("res-grade").textContent = t.grade;
