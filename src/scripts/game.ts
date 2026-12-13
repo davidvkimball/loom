@@ -13,6 +13,7 @@ const KEYS = ["d", "f", "j", "k"];
 const held = [false, false, false, false];
 const pointerLane = new Map<number, number>();
 const LEAD = 1.7; // seconds a shuttle takes to fall to the fell
+const AIM = 18; // the landing slots sit this far above the fell
 
 const store = {
   get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },
@@ -46,6 +47,7 @@ let useAudioClock = false;
 // The bot plays without the player's offset, so its runs are comparable.
 let calibMs = bot ? 0 : Number(store.get("loom:calib") ?? "0") || 0;
 let startToken = 0;
+let samplesLoaded: string[] = [];
 
 const latency = (s: Synth) => s.ctx.outputLatency || s.ctx.baseLatency || 0;
 
@@ -246,8 +248,8 @@ function draw() {
   g.strokeStyle = "rgba(60,40,20,0.12)";
   g.lineWidth = 1;
   for (let b = Math.ceil(beat); b < beat + LEAD / r.spb + 1; b++) {
-    const y = fellY - (r.t0 + b * r.spb - t) * speed;
-    if (y < 0 || y > fellY) continue;
+    const y = fellY - AIM - (r.t0 + b * r.spb - t) * speed;
+    if (y < 0 || y > fellY - AIM) continue;
     g.globalAlpha = b % BEATS_PER_BAR === 0 ? 1 : 0.45;
     g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + clothW, y); g.stroke();
   }
@@ -292,9 +294,9 @@ function draw() {
   g.textBaseline = "middle";
   for (let l = 0; l < 4; l++) {
     const cx = x0 + (l + 0.5) * laneW;
-    slot(cx, fellY - 18, sw, sh, held[l]);
+    slot(cx, fellY - AIM, sw, sh, held[l]);
     g.fillStyle = held[l] ? "#f3ecde" : "#5a3a1e";
-    g.fillText(KEYS[l].toUpperCase(), cx, fellY - 18);
+    g.fillText(KEYS[l].toUpperCase(), cx, fellY - AIM);
   }
 
   // Shuttles, aimed at the slots.
@@ -302,7 +304,7 @@ function draw() {
     if (n.done) continue;
     const dt = n.time - t;
     if (dt > LEAD + 0.2) break;
-    const y = fellY - 18 - dt * speed;
+    const y = fellY - AIM - dt * speed;
     const cx = x0 + (n.lane + 0.5) * laneW;
     shuttle(cx, y, sw, r.song.wefts[n.section], dt < -0.02 ? Math.max(0, 1 + dt * 8) : 1);
   }
@@ -324,7 +326,7 @@ function draw() {
   g.fillRect(x0 - 2, H - 60, clothW + 4, 60);
 
   // Marks, on a linen tag so they read over the warp.
-  g.font = `italic 600 ${Math.max(17, Math.min(22, laneW * 0.18))}px "Iowan Old Style", Palatino, Georgia, serif`;
+  g.font = `italic 600 ${Math.max(12, Math.min(22, laneW * 0.2))}px "Iowan Old Style", Palatino, Georgia, serif`;
   for (const f of r.flashes) {
     const age = t - f.at;
     if (age > 0.6 || f.mark === "stray") continue;
@@ -345,7 +347,8 @@ function draw() {
     g.font = `600 ${Math.max(15, Math.min(20, laneW * 0.17))}px "Iowan Old Style", Palatino, Georgia, serif`;
     g.textAlign = "left";
     g.fillStyle = "#2b1d12";
-    g.fillText(`${r.streak} in a row`, x0 + 10, 26);
+    // On narrow looms the streak goes under the meter instead of beside it.
+    g.fillText(`${r.streak} in a row`, x0 + 10, clothW < 460 ? 56 : 26);
     g.textAlign = "center";
   }
 
@@ -428,8 +431,11 @@ let audioSynced = false;
 async function start(song: Song) {
   const token = ++startToken;
   stopRun();
+  releaseAll();
   if (!synth) {
     try { synth = new Synth(); } catch { synth = null; }
+    // Optional recorded sounds; loads in the background, the synth plays until they arrive.
+    if (synth && (!bot || params.has("samples"))) void synth.loadSamples().then((l) => { samplesLoaded = l; });
   }
   // Some browsers never settle resume() without a click, so wait at most 400 ms.
   try { await Promise.race([synth?.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
@@ -501,6 +507,7 @@ function hit(lane: number, eventStamp?: number) {
 
 function expire(r: Run) {
   const t = now() - calibMs / 1000;
+  let snapped = false;
   for (const n of r.notes) {
     if (n.done) continue;
     if (n.time > t) break;
@@ -509,7 +516,9 @@ function expire(r: Run) {
       n.pick = { mark: "miss", offset: 0 };
       r.flashes.push({ lane: n.lane, at: now(), mark: "miss" });
       r.streak = 0;
-      synth?.snap(synth.ctx.currentTime);
+      // One snap per frame, so a hitch can't stack a burst of them.
+      if (!snapped) synth?.snap(synth.ctx.currentTime);
+      snapped = true;
     }
   }
   if (r.flashes.length > 40) r.flashes.splice(0, r.flashes.length - 40);
@@ -586,7 +595,7 @@ function finish(r: Run) {
 
   show("result");
   $("res-again").focus({ preventScroll: true });
-  report({ song: r.song.id, ...t });
+  report({ song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" });
 }
 
 let lastBolt: { song: Song; rows: Row[]; grade: string; score: number } | null = null;
@@ -628,6 +637,7 @@ function saveCloth() {
 function toMenu() {
   startToken++;
   stopRun();
+  releaseAll();
   run = null;
   renderMenu();
   show("menu");
@@ -651,14 +661,19 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+function releaseAll() { held.fill(false); pointerLane.clear(); }
 window.addEventListener("keyup", (e) => {
+  // macOS sends no keyup for a letter released while Cmd is down.
+  if (e.key === "Meta") { releaseAll(); return; }
   const lane = KEYS.indexOf(e.key.toLowerCase());
   if (lane >= 0) held[lane] = false;
 });
-window.addEventListener("blur", () => held.fill(false));
+window.addEventListener("blur", releaseAll);
 const release = (e: PointerEvent) => {
   const lane = pointerLane.get(e.pointerId);
-  if (lane != null) { held[lane] = false; pointerLane.delete(e.pointerId); }
+  if (lane == null) return;
+  pointerLane.delete(e.pointerId);
+  held[lane] = [...pointerLane.values()].includes(lane);
 };
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);

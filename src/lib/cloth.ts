@@ -35,11 +35,11 @@ export function rowString(row: Row, cols = COLS): string {
   return s;
 }
 
-function shade(hex: string, amt: number): string {
+export function shade(hex: string, amt: number): string {
   const n = parseInt(hex.slice(1), 16);
   const f = (v: number) => Math.max(0, Math.min(255, Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt)));
-  const r = f((n >> 16) & 255), g = f((n >> 8) & 255), b = f(n & 255);
-  return `rgb(${r},${g},${b})`;
+  const h2 = (v: number) => f(v).toString(16).padStart(2, "0");
+  return `#${h2((n >> 16) & 255)}${h2((n >> 8) & 255)}${h2(n & 255)}`;
 }
 
 export interface DrawOpts {

@@ -115,3 +115,11 @@ test("slips and gaps are visible in the cloth", () => {
   assert.equal(rowString({ lane: 1, mark: "miss", weft: "#000" }).trim(), "");
   assert.equal(cell({ lane: 1, mark: "miss", weft: "#000" }, 3), "gap");
 });
+
+test("shade returns hex, so a shade of a shade still works", async () => {
+  const { shade } = await import("../src/lib/cloth.ts");
+  const once = shade("#3b6ea5", 0.3);
+  assert.match(once, /^#[0-9a-f]{6}$/);
+  assert.match(shade(once, -0.3), /^#[0-9a-f]{6}$/);
+  assert.notEqual(shade(once, -0.3), "#000000");
+});

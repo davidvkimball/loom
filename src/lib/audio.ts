@@ -2,6 +2,13 @@
 
 export interface Bus { gain: GainNode; send: GainNode }
 
+/** Optional recorded sounds (for example made with ElevenLabs Sound Effects), listed in public/samples/manifest.json. */
+export interface Samples {
+  pluck?: { buf: AudioBuffer; midi: number };
+  kick?: AudioBuffer;
+  shaker?: AudioBuffer;
+}
+
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 export class Synth {
@@ -12,6 +19,7 @@ export class Synth {
   /** Where instruments play: the current run's bus. */
   dest: AudioNode;
   send: AudioNode;
+  samples: Samples = {};
 
   constructor() {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -66,6 +74,49 @@ export class Synth {
   }
 
 
+  /**
+   * Loads samples/manifest.json if it exists, for example
+   * {"pluck": {"file": "pluck.mp3", "midi": 69}, "kick": "kick.mp3", "shaker": "shaker.mp3"}.
+   * Anything missing or broken falls back to the synth.
+   */
+  async loadSamples(base = "samples/"): Promise<string[]> {
+    const loaded: string[] = [];
+    let manifest: Record<string, string | { file: string; midi?: number }>;
+    try {
+      const res = await fetch(`${base}manifest.json`);
+      if (!res.ok) return loaded;
+      manifest = await res.json();
+    } catch { return loaded; }
+    const decode = async (file: string) => {
+      const res = await fetch(base + file);
+      if (!res.ok) throw new Error(file);
+      return this.ctx.decodeAudioData(await res.arrayBuffer());
+    };
+    for (const key of ["pluck", "kick", "shaker"] as const) {
+      const entry = manifest[key];
+      if (!entry) continue;
+      const file = typeof entry === "string" ? entry : entry.file;
+      try {
+        const buf = await decode(file);
+        if (key === "pluck") this.samples.pluck = { buf, midi: typeof entry === "string" ? 69 : entry.midi ?? 69 };
+        else this.samples[key] = buf;
+        loaded.push(key);
+      } catch { /* keep the synth for this one */ }
+    }
+    return loaded;
+  }
+
+  private play(buf: AudioBuffer, t: number, level: number, rate = 1, toSend = false): void {
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = level;
+    src.connect(g).connect(this.dest);
+    if (toSend) g.connect(this.send);
+    src.start(t);
+  }
+
   resume(): Promise<void> {
     return this.ctx.state === "running" ? Promise.resolve() : this.ctx.resume();
   }
@@ -80,6 +131,8 @@ export class Synth {
 
   /** The player's pick: a plucked, kalimba-like tone. Bright when perfect. */
   pluck(midi: number, t: number, bright = true): void {
+    const sp = this.samples.pluck;
+    if (sp) { this.play(sp.buf, t, bright ? 0.9 : 0.6, Math.pow(2, (midi - sp.midi) / 12), true); return; }
     const f = mtof(midi);
     const g = this.env(t, bright ? 0.32 : 0.22, 0.004, 1.1);
     const lp = this.ctx.createBiquadFilter();
@@ -116,6 +169,7 @@ export class Synth {
 
   /** The beater hitting the fell: a soft low thump, used as the kick. */
   beater(t: number, level = 0.5): void {
+    if (this.samples.kick) { this.play(this.samples.kick, t, level * 1.6); return; }
     const o = this.ctx.createOscillator();
     o.type = "sine";
     o.frequency.setValueAtTime(110, t);
@@ -151,6 +205,7 @@ export class Synth {
 
   /** The shuttle sliding through the shed: a short brushed noise. */
   shuttle(t: number, level = 0.06): void {
+    if (this.samples.shaker) { this.play(this.samples.shaker, t, level * 6); return; }
     const s = this.ctx.createBufferSource();
     s.buffer = this.noise;
     const bp = this.ctx.createBiquadFilter();

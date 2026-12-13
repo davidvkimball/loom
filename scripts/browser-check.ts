@@ -76,7 +76,7 @@ for (let attempt = 0; attempt < 5; attempt++) {
   if (!b) continue;
   const context = (await b.call("browsingContext.getTree")).result.contexts[0].context;
   await b.call("browsingContext.setViewport", { context, viewport: { width, height } });
-  const q = mode === "menu" ? "" : mode === "cover" ? `?cover&w=${width}&h=${height}` : `?bot=${mode}&auto=${songId}&freeze=${freeze}`;
+  const q = mode === "menu" ? "" : mode === "cover" ? `?cover&w=${width}&h=${height}` : `?bot=${mode}&auto=${songId}&freeze=${freeze}${process.env.SAMPLES ? "&samples" : ""}`;
   void b.call("browsingContext.navigate", { context, url: `http://127.0.0.1:${port}/${q}`, wait: "none" }).catch(() => {});
   if (mode === "menu" || mode === "cover") {
     await pause(3000);
