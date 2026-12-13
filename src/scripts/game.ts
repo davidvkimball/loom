@@ -163,7 +163,7 @@ function layout() {
   const clothW = cell * COLS;
   const x0 = Math.round((W - clothW) / 2);
   // On wide screens the beater sits higher, so more of the cloth shows while you play.
-  const fellY = Math.round(H * (W >= 1100 ? 0.56 : 0.66));
+  const fellY = Math.round(H * (window.innerWidth >= 1100 && H >= 560 ? 0.56 : 0.66));
   const laneW = clothW / 4;
   return { cell, clothW, x0, fellY, laneW };
 }
