@@ -2,6 +2,8 @@
 
 **Play the melody. Weave the cloth.**
 
+**Play it:** https://loom-weave-game.netlify.app
+
 ![Loom cover](docs/cover.png)
 
 Loom is a rhythm game you play in the browser. Every note you play throws a shuttle across a loom. Play the melody on the beat and it weaves a cloth: the lane you play is the treadle, so a melody that climbs and falls weaves diamonds. Rush a note and the thread slips a step. Miss one and the cloth keeps the gap, and the song plays on without that note. When the song ends, the cloth is yours: save it as a picture.
