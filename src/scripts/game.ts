@@ -175,6 +175,12 @@ function resize() {
   const br = bolt.getBoundingClientRect();
   bolt.width = Math.max(1, Math.round(br.width * dpr));
   bolt.height = Math.max(1, Math.round(br.height * dpr));
+  // On a phone the HUD's edges line up with the cloth's edges.
+  const hud = document.querySelector<HTMLElement>(".hud");
+  if (hud) {
+    if (window.innerWidth < 1100) hud.style.setProperty("--hud-x", `${layout().x0}px`);
+    else hud.style.removeProperty("--hud-x");
+  }
 }
 window.addEventListener("resize", () => { if (run) resize(); });
 
