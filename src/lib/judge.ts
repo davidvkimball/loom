@@ -49,6 +49,8 @@ export interface Tally {
   /** 0 to 100 */
   score: number;
   meanOffsetMs: number;
+  /** Average distance from the beat, either way. */
+  spreadMs: number;
   grade: Grade;
 }
 
@@ -62,13 +64,13 @@ export const GRADE_NOTES: Record<Grade, string> = {
 };
 
 export function tally(picks: Pick[], stray = 0): Tally {
-  let perfect = 0, good = 0, miss = 0, run = 0, longest = 0, offSum = 0, offN = 0;
+  let perfect = 0, good = 0, miss = 0, run = 0, longest = 0, offSum = 0, absSum = 0, offN = 0;
   for (const p of picks) {
     if (p.mark === "miss") { miss++; run = 0; continue; }
     if (p.mark === "perfect") perfect++; else good++;
     run++;
     longest = Math.max(longest, run);
-    offSum += p.offset; offN++;
+    offSum += p.offset; absSum += Math.abs(p.offset); offN++;
   }
   const total = picks.length;
   const raw = total ? (perfect + good * 0.6) / total : 0;
@@ -77,6 +79,7 @@ export function tally(picks: Pick[], stray = 0): Tally {
   return {
     total, perfect, good, miss, stray, longest, score,
     meanOffsetMs: offN ? Math.round((offSum / offN) * 1000) : 0,
+    spreadMs: offN ? Math.round((absSum / offN) * 1000) : 0,
     grade: gradeFor(score, total ? miss / total : 1),
   };
 }
@@ -88,7 +91,8 @@ export function gradeFor(score: number, missRate: number): Grade {
   return "Loose";
 }
 
-export function timingLine(meanMs: number): string {
-  if (Math.abs(meanMs) <= 8) return "Your picks landed right on the beat.";
-  return `You played ${Math.abs(meanMs)} ms ${meanMs < 0 ? "early" : "late"} on average.`;
+export function timingLine(meanMs: number, spreadMs = 0): string {
+  if (Math.abs(meanMs) > 12) return `You played ${Math.abs(meanMs)} ms ${meanMs < 0 ? "early" : "late"} on average.`;
+  if (spreadMs <= 25) return "Your picks landed right on the beat.";
+  return `Centred on the beat, but picks wandered about ${spreadMs} ms either way.`;
 }

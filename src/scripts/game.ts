@@ -1,7 +1,8 @@
 import { SONGS, buildChart, chordForBar, songBeats, secondsPerBeat, BEATS_PER_BAR, type Song, type Note } from "../lib/songs.ts";
 import { judge, matchTap, tally, timingLine, GRADE_NOTES, GOOD, type Pick, type Mark } from "../lib/judge.ts";
 import { drawCloth, COLS, type Row } from "../lib/cloth.ts";
-import { Synth } from "../lib/audio.ts";
+import { Synth, type Bus } from "../lib/audio.ts";
+import { renderCover } from "./cover.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const params = new URLSearchParams(location.search);
@@ -30,18 +31,27 @@ interface Run {
   finished: boolean;
   audioOffset: number;
   frozen: boolean;
+  bus: Bus | null;
 }
 
 let synth: Synth | null = null;
 let run: Run | null = null;
 let perfBase = performance.now();
 let useAudioClock = false;
-let calibMs = Number(store.get("loom:calib") ?? "0") || 0;
+// The bot plays without the player's offset, so its runs are comparable.
+let calibMs = bot ? 0 : Number(store.get("loom:calib") ?? "0") || 0;
+let startToken = 0;
 
+const latency = (s: Synth) => s.ctx.outputLatency || s.ctx.baseLatency || 0;
+
+/** Game time: on the audio clock, the moment of music the player hears right now. */
 function now(): number {
   if (useAudioClock && synth) {
-    const lat = (synth.ctx.outputLatency || synth.ctx.baseLatency || 0);
-    return synth.ctx.currentTime - lat;
+    const ts = synth.ctx.getOutputTimestamp?.();
+    if (ts && ts.contextTime != null && ts.performanceTime) {
+      return ts.contextTime + (performance.now() - ts.performanceTime) / 1000;
+    }
+    return synth.ctx.currentTime - latency(synth);
   }
   return (performance.now() - perfBase) / 1000;
 }
@@ -130,7 +140,7 @@ function laneAt(clientX: number): number {
   const r = canvas.getBoundingClientRect();
   const { x0, laneW } = layout();
   const lane = Math.floor((clientX - r.left - x0) / laneW);
-  return Math.max(0, Math.min(3, lane));
+  return lane >= 0 && lane <= 3 ? lane : -1;
 }
 
 function rowsOf(r: Run): Row[] {
@@ -290,6 +300,12 @@ function drawBolt(r: Run, rows: Row[]) {
 
 function schedule(r: Run) {
   if (!synth) return;
+  const running = synth.ctx.state === "running";
+  // If audio woke up late on the fallback clock, line it up with the visuals now.
+  if (!useAudioClock && running && !audioSynced) {
+    r.audioOffset = synth.ctx.currentTime - now() - latency(synth);
+    audioSynced = true;
+  }
   const horizon = now() + 0.25;
   const total = songBeats(r.song);
   while (r.scheduledBeat <= total) {
@@ -297,6 +313,9 @@ function schedule(r: Run) {
     const t = r.t0 + b * r.spb;
     if (t > horizon) break;
     const at = audioAt(t);
+    r.scheduledBeat++;
+    // Skip beats that are already past (a hidden tab, a long hitch) instead of bursting them.
+    if (!running || at < synth.ctx.currentTime - 0.02) continue;
     if (b < 0) {
       synth.beater(at, b === -BEATS_PER_BAR ? 0.45 : 0.3);
       synth.shuttle(at, 0.08);
@@ -318,18 +337,23 @@ function schedule(r: Run) {
       synth.shuttle(at, inBar % 2 ? 0.05 : 0.07);
       synth.shuttle(audioAt(t + r.spb / 2), 0.035);
     }
-    r.scheduledBeat++;
   }
 }
 
 // ---------- play ----------
 
+let audioSynced = false;
+
 async function start(song: Song) {
+  const token = ++startToken;
+  stopRun();
   if (!synth) {
     try { synth = new Synth(); } catch { synth = null; }
   }
   // Some browsers never settle resume() without a click, so wait at most 400 ms.
   try { await Promise.race([synth?.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
+  if (token !== startToken) return; // started again or left while waiting
+  audioSynced = false;
   useAudioClock = !bot && !!synth && synth.ctx.state === "running";
   perfBase = performance.now();
   const spb = secondsPerBeat(song);
@@ -342,15 +366,26 @@ async function start(song: Song) {
     scheduledBeat: -BEATS_PER_BAR,
     flashes: [],
     finished: false,
-    audioOffset: synth && !useAudioClock ? synth.ctx.currentTime - now() : 0,
+    audioOffset: 0,
     frozen: false,
+    bus: synth ? synth.openBus() : null,
   };
+  if (useAudioClock) audioSynced = true;
   $("hud-title").textContent = song.title;
   $("hud-meta").textContent = `${song.bpm} bpm · ${notes.length} picks`;
   show("play");
   resize();
   canvas.focus({ preventScroll: true });
-  requestAnimationFrame(frame);
+  const r = run;
+  requestAnimationFrame(() => frame(r));
+}
+
+/** Ends the current run: stops its loop and silences what it scheduled. */
+function stopRun() {
+  if (!run) return;
+  run.finished = true;
+  if (synth && run.bus) synth.closeBus(run.bus);
+  run.bus = null;
 }
 
 function hit(lane: number, eventStamp?: number) {
@@ -360,7 +395,9 @@ function hit(lane: number, eventStamp?: number) {
   const tap = now() - lag - calibMs / 1000;
   const k = matchTap(r.notes, lane, tap);
   if (k < 0) {
-    r.stray++;
+    // Taps in the count-in or after the last pick are free.
+    const first = r.notes[0].time - GOOD, last = r.notes[r.notes.length - 1].time + GOOD;
+    if (tap >= first && tap <= last) r.stray++;
     r.flashes.push({ lane, at: now(), mark: "stray" });
     synth?.knock(synth.ctx.currentTime);
     return;
@@ -401,17 +438,13 @@ function botPlay(r: Run) {
       off = (rnd - 0.5) * 0.2;
     }
     if (t >= n.time + off) {
-      const saved = calibMs; calibMs = 0;
-      const before = performance.now();
-      hit(n.lane, before - (t - (n.time + off)) * 1000);
-      calibMs = saved;
+      hit(n.lane, performance.now() - (t - (n.time + off)) * 1000);
     }
   }
 }
 
-function frame() {
-  const r = run;
-  if (!r || r.finished) return;
+function frame(r: Run) {
+  if (r !== run || r.finished) return;
   if (bot) botPlay(r);
   expire(r);
   schedule(r);
@@ -423,7 +456,7 @@ function frame() {
     return;
   }
   if (now() >= r.end) { finish(r); return; }
-  requestAnimationFrame(frame);
+  requestAnimationFrame(() => frame(r));
 }
 
 function report(data: unknown) {
@@ -439,7 +472,7 @@ function finish(r: Run) {
   const t = tally(picks, r.stray);
   const prev = bestFor(r.song.id);
   const isBest = !prev || t.score > prev.score;
-  if (isBest) store.set(`loom:best:${r.song.id}`, JSON.stringify({ score: t.score, grade: t.grade }));
+  if (isBest && !bot) store.set(`loom:best:${r.song.id}`, JSON.stringify({ score: t.score, grade: t.grade }));
 
   $("res-song").textContent = `${r.song.title} · ${r.song.bpm} bpm`;
   $("res-grade").textContent = t.grade;
@@ -450,7 +483,7 @@ function finish(r: Run) {
   $("res-good").textContent = String(t.good);
   $("res-miss").textContent = String(t.miss);
   $("res-run").textContent = String(t.longest);
-  $("res-timing").textContent = t.miss === t.total ? "No picks reached the cloth this time." : timingLine(t.meanOffsetMs);
+  $("res-timing").textContent = t.miss === t.total ? "No picks reached the cloth this time." : timingLine(t.meanOffsetMs, t.spreadMs);
 
   const rows = rowsOf(r);
   const cv = $<HTMLCanvasElement>("res-cloth");
@@ -472,21 +505,24 @@ function saveCloth() {
   if (!lastBolt) return;
   const { song, rows, grade, score } = lastBolt;
   const cell = 10, pad = 40, label = 120;
+  const date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  const caption = `${grade} · ${score} · ${song.bpm} bpm · woven ${date} on Loom`;
   const cv = document.createElement("canvas");
-  cv.width = COLS * cell + pad * 2;
+  const probe = cv.getContext("2d")!;
+  probe.font = `16px ui-sans-serif, system-ui, sans-serif`;
+  cv.width = Math.ceil(Math.max(COLS * cell, probe.measureText(caption).width) + pad * 2);
   cv.height = rows.length * cell + pad * 2 + label;
   const c = cv.getContext("2d")!;
   c.fillStyle = "#f3ecde";
   c.fillRect(0, 0, cv.width, cv.height);
-  drawCloth(c, rows, { x: pad, y: pad, cell, warp: song.warp });
+  drawCloth(c, rows, { x: Math.round((cv.width - COLS * cell) / 2), y: pad, cell, warp: song.warp });
   const ly = pad + rows.length * cell + 30;
   c.fillStyle = "#2b1d12";
   c.font = `600 30px "Iowan Old Style", Palatino, Georgia, serif`;
   c.fillText(`${song.title}`, pad, ly + 28);
   c.font = `16px ui-sans-serif, system-ui, sans-serif`;
   c.fillStyle = "#5a3a1e";
-  const date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-  c.fillText(`${grade} · ${score} · ${song.bpm} bpm · woven ${date} on Loom`, pad, ly + 58);
+  c.fillText(caption, pad, ly + 58);
   cv.toBlob((blob) => {
     if (!blob) return;
     const a = document.createElement("a");
@@ -500,7 +536,8 @@ function saveCloth() {
 }
 
 function toMenu() {
-  if (run) run.finished = true;
+  startToken++;
+  stopRun();
   run = null;
   renderMenu();
   show("menu");
@@ -520,14 +557,19 @@ window.addEventListener("keydown", (e) => {
   }
   if (document.body.dataset.screen === "result") {
     if (key === "escape") { e.preventDefault(); toMenu(); }
-    else if (key === "r") { e.preventDefault(); if (lastBolt) start(lastBolt.song); }
+    else if (key === "r" && !e.repeat) { e.preventDefault(); if (lastBolt) start(lastBolt.song); }
   }
 });
 
 canvas.addEventListener("pointerdown", (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
-  hit(laneAt(e.clientX), e.timeStamp);
+  const lane = laneAt(e.clientX);
+  if (lane >= 0) hit(lane, e.timeStamp);
+});
+// rAF stops in a hidden tab while the music clock runs on, so leave the song.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && run && !run.finished && !bot) toMenu();
 });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -549,8 +591,11 @@ calib.addEventListener("input", () => {
   showCalib();
 });
 
-renderMenu();
-show("menu");
+if (params.has("cover")) renderCover();
+else {
+  renderMenu();
+  show("menu");
+}
 
 const auto = params.get("auto");
 if (auto) {

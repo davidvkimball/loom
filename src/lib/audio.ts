@@ -1,5 +1,7 @@
 // Every sound is synthesized with Web Audio. No audio files.
 
+export interface Bus { gain: GainNode; send: GainNode }
+
 const mtof = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 
 export class Synth {
@@ -7,6 +9,9 @@ export class Synth {
   out: GainNode;
   private noise: AudioBuffer;
   private verb: ConvolverNode;
+  /** Where instruments play: the current run's bus. */
+  dest: AudioNode;
+  send: AudioNode;
 
   constructor() {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -34,7 +39,32 @@ export class Synth {
     const wet = this.ctx.createGain();
     wet.gain.value = 0.22;
     this.verb.connect(wet).connect(this.out);
+    this.dest = this.out;
+    this.send = this.verb;
   }
+
+  /** Opens a fresh bus for one run, so leaving can silence everything it scheduled. */
+  openBus(): Bus {
+    const gain = this.ctx.createGain();
+    const send = this.ctx.createGain();
+    gain.connect(this.out);
+    send.connect(this.verb);
+    this.dest = gain;
+    this.send = send;
+    return { gain, send };
+  }
+
+  closeBus(bus: Bus): void {
+    const t = this.ctx.currentTime;
+    for (const node of [bus.gain, bus.send]) {
+      node.gain.cancelScheduledValues(t);
+      node.gain.setValueAtTime(node.gain.value, t);
+      node.gain.linearRampToValueAtTime(0, t + 0.08);
+      setTimeout(() => node.disconnect(), 200);
+    }
+    if (this.dest === bus.gain) { this.dest = this.out; this.send = this.verb; }
+  }
+
 
   resume(): Promise<void> {
     return this.ctx.state === "running" ? Promise.resolve() : this.ctx.resume();
@@ -67,8 +97,8 @@ export class Synth {
     a.connect(lp);
     b.connect(bg).connect(lp);
     lp.connect(g);
-    g.connect(this.out);
-    g.connect(this.verb);
+    g.connect(this.dest);
+    g.connect(this.send);
     a.start(t); b.start(t);
     a.stop(t + 1.3); b.stop(t + 1.3);
   }
@@ -80,7 +110,7 @@ export class Synth {
     o.frequency.setValueAtTime(240, t);
     o.frequency.exponentialRampToValueAtTime(120, t + 0.06);
     const g = this.env(t, 0.12, 0.002, 0.08);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(this.dest);
     o.start(t); o.stop(t + 0.12);
   }
 
@@ -91,7 +121,7 @@ export class Synth {
     o.frequency.setValueAtTime(110, t);
     o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
     const g = this.env(t, level, 0.003, 0.28);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(this.dest);
     o.start(t); o.stop(t + 0.35);
   }
 
@@ -104,7 +134,7 @@ export class Synth {
     bp.frequency.value = 5200;
     bp.Q.value = 0.9;
     const g = this.env(t, level, 0.012, 0.07);
-    s.connect(bp).connect(g).connect(this.out);
+    s.connect(bp).connect(g).connect(this.dest);
     s.start(t, Math.random() * 0.5, 0.12);
   }
 
@@ -116,7 +146,7 @@ export class Synth {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
     g.gain.setTargetAtTime(0.0001, t + dur * 0.7, dur * 0.12);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(this.dest);
     o.start(t); o.stop(t + dur + 0.2);
   }
 
@@ -130,8 +160,8 @@ export class Synth {
     g.gain.exponentialRampToValueAtTime(0.05, t + 0.25);
     g.gain.setTargetAtTime(0.0001, t + dur - 0.1, 0.12);
     lp.connect(g);
-    g.connect(this.out);
-    g.connect(this.verb);
+    g.connect(this.dest);
+    g.connect(this.send);
     for (const m of midis) {
       for (const det of [-6, 6]) {
         const o = this.ctx.createOscillator();

@@ -1,7 +1,7 @@
 // Plays a song in headless Firefox with the game's built-in test bot, waits
 // for the game to report its tally, and saves a screenshot.
 //
-//   pnpm build && node scripts/browser-check.ts <perfect|sloppy|menu> <song-id> <out.png> [width] [height] [freezeBar]
+//   pnpm build && node scripts/browser-check.ts <perfect|sloppy|menu|cover> <song-id> <out.png> [width] [height] [freezeBar]
 //
 // "menu" loads the start screen and shoots it without playing.
 // Exit code 0 only if the game reported back (and, for perfect, graded Fine).
@@ -76,9 +76,9 @@ for (let attempt = 0; attempt < 5; attempt++) {
   if (!b) continue;
   const context = (await b.call("browsingContext.getTree")).result.contexts[0].context;
   await b.call("browsingContext.setViewport", { context, viewport: { width, height } });
-  const q = mode === "menu" ? "" : `?bot=${mode}&auto=${songId}&freeze=${freeze}`;
+  const q = mode === "menu" ? "" : mode === "cover" ? `?cover&w=${width}&h=${height}` : `?bot=${mode}&auto=${songId}&freeze=${freeze}`;
   void b.call("browsingContext.navigate", { context, url: `http://127.0.0.1:${port}/${q}`, wait: "none" }).catch(() => {});
-  if (mode === "menu") {
+  if (mode === "menu" || mode === "cover") {
     await pause(3000);
     report = "{}";
   } else {
@@ -86,7 +86,7 @@ for (let attempt = 0; attempt < 5; attempt++) {
     while (!report && Date.now() < deadline) await pause(250);
   }
   await pause(900);
-  const shot = await b.call("browsingContext.captureScreenshot", { context, origin: "viewport" });
+  const shot = await b.call("browsingContext.captureScreenshot", { context, origin: mode === "cover" ? "document" : "viewport" });
   writeFileSync(out, Buffer.from(shot.result.data, "base64"));
   b.ws.close();
   b.fox.kill();

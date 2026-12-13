@@ -86,6 +86,8 @@ test("tally, grades and timing line", () => {
   assert.equal(gradeFor(95, 0.05), "Even", "too many gaps for Fine");
   assert.match(timingLine(-23), /23 ms early/);
   assert.match(timingLine(3), /right on the beat/);
+  assert.match(timingLine(5, 48), /wandered about 48 ms/);
+  assert.equal(t.spreadMs, 10);
 });
 
 test("pointed threading and twill tie-up", () => {
