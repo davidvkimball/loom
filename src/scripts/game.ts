@@ -1,7 +1,7 @@
 import { SONGS, buildChart, chordForBar, songBeats, secondsPerBeat, BEATS_PER_BAR, type Song, type Note } from "../lib/songs.ts";
 import { judge, matchTap, tally, timingLine, GRADE_NOTES, GOOD, PERFECT, type Pick, type Mark } from "../lib/judge.ts";
 import { drawCloth, COLS, type Row } from "../lib/cloth.ts";
-import { Synth, type Bus } from "../lib/audio.ts";
+import { Synth, selfTest, type Bus } from "../lib/audio.ts";
 import { renderCover } from "./cover.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -732,6 +732,9 @@ calib.addEventListener("input", () => {
   showCalib();
 });
 
+if (params.has("audiotest")) {
+  selfTest().then((r) => fetch("/__done", { method: "POST", body: JSON.stringify(r) }), (e) => fetch("/__done", { method: "POST", body: JSON.stringify({ error: String(e) }) }));
+}
 if (params.has("cover")) renderCover();
 else {
   renderMenu();

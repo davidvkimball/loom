@@ -1,7 +1,7 @@
 // Plays a song in headless Firefox with the game's built-in test bot, waits
 // for the game to report its tally, and saves a screenshot.
 //
-//   pnpm build && node scripts/browser-check.ts <perfect|sloppy|menu|cover> <song-id> <out.png> [width] [height] [freezeBar]
+//   pnpm build && node scripts/browser-check.ts <perfect|sloppy|menu|cover|audio> <song-id> <out.png> [width] [height] [freezeBar]
 //
 // "menu" loads the start screen and shoots it without playing.
 // Exit code 0 only if the game reported back (and, for perfect, graded Fine).
@@ -35,7 +35,7 @@ await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 const port = (server.address() as { port: number }).port;
 
 const profile = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "loom-fox-"));
-writeFileSync(join(profile, "user.js"), 'user_pref("media.autoplay.default", 0);\nuser_pref("media.autoplay.blocking_policy", 0);\nuser_pref("media.autoplay.block-webaudio", false);\n');
+writeFileSync(join(profile, "user.js"), 'user_pref("media.autoplay.default", 0);\nuser_pref("media.autoplay.blocking_policy", 0);\nuser_pref("media.autoplay.block-webaudio", false);\nuser_pref("media.cubeb.force_null_context", true);\n');
 const started = Date.now();
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const foxEnv = { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: "1", HOME: process.env.TMPDIR ?? tmpdir() };
@@ -76,7 +76,7 @@ for (let attempt = 0; attempt < 5; attempt++) {
   if (!b) continue;
   const context = (await b.call("browsingContext.getTree")).result.contexts[0].context;
   await b.call("browsingContext.setViewport", { context, viewport: { width, height } });
-  const q = mode === "menu" ? "" : mode === "cover" ? `?cover&w=${width}&h=${height}` : `?bot=${mode}&auto=${songId}&freeze=${freeze}${process.env.SAMPLES ? "&samples" : ""}`;
+  const q = mode === "menu" ? "" : mode === "cover" ? `?cover&w=${width}&h=${height}` : mode === "audio" ? "?audiotest" : `?bot=${mode}&auto=${songId}&freeze=${freeze}${process.env.SAMPLES ? "&samples" : ""}`;
   void b.call("browsingContext.navigate", { context, url: `http://127.0.0.1:${port}/${q}`, wait: "none" }).catch(() => {});
   if (mode === "menu" || mode === "cover") {
     await pause(3000);
@@ -99,4 +99,5 @@ console.log("report:", report ?? "(none: the game never reported back)");
 console.log(existsSync(out) ? `saved ${out}` : "no screenshot");
 let pass = ok && !!report;
 if (pass && mode === "perfect" && freeze === "-1") pass = JSON.parse(report!).grade === "Fine";
+if (pass && mode === "audio") pass = JSON.parse(report!).ok === true;
 process.exit(pass ? 0 : 1);

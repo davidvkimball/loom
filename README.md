@@ -49,6 +49,7 @@ node scripts/browser-check.ts perfect indigo shot.png 1440 900   # the test bot 
 node scripts/browser-check.ts sloppy madder shot.png 390 844      # a sloppy bot, on a phone-sized window
 node scripts/browser-check.ts menu x menu.png 1440 900
 node scripts/browser-check.ts cover x docs/cover.png 1500 1000   # regenerate the cover
+node scripts/browser-check.ts audio x out.png 600 400            # render every instrument offline and check the level
 ```
 
 The bot is turned on with `?bot=perfect` or `?bot=sloppy` and `&auto=<song>`; it never touches saved bests.

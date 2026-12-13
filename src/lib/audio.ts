@@ -23,9 +23,10 @@ export class Synth {
   padIn: AudioNode;
   samples: Samples = {};
 
-  constructor() {
+  /** Pass a context to render offline (the self-test); otherwise a live one is made. */
+  constructor(ctx?: BaseAudioContext) {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.ctx = new AC({ latencyHint: "interactive" });
+    this.ctx = (ctx as AudioContext) ?? new AC({ latencyHint: "interactive" });
     this.out = this.ctx.createGain();
     this.out.gain.value = 0.8;
     const comp = this.ctx.createDynamicsCompressor();
@@ -274,4 +275,31 @@ export class Synth {
       }
     }
   }
+}
+
+/**
+ * Renders every instrument offline and returns the peak level. Used by the
+ * headless check (?audiotest), since a headless browser never runs a live context.
+ */
+export async function selfTest(): Promise<{ peak: number; rms: number; ok: boolean }> {
+  const rate = 44100;
+  const off = new OfflineAudioContext(2, rate * 4, rate);
+  const s = new Synth(off);
+  const bus = s.openBus();
+  s.warmth(bus, 1);
+  s.pad([57, 61, 64], 0.05, 1.5);
+  s.bass(45, 0.05, 1);
+  s.beater(0.05, 0.5);
+  s.shuttle(0.3, 0.07);
+  s.pluck(69, 0.5, true);
+  s.pluck(72, 0.9, false);
+  s.knock(1.2);
+  s.snap(1.4);
+  s.warmth(bus, 0);
+  const buf = await off.startRendering();
+  const d = buf.getChannelData(0);
+  let peak = 0, sum = 0;
+  for (let k = 0; k < d.length; k++) { const v = Math.abs(d[k]); if (v > peak) peak = v; sum += v * v; }
+  const rms = Math.sqrt(sum / d.length);
+  return { peak: Math.round(peak * 1000) / 1000, rms: Math.round(rms * 1000) / 1000, ok: peak > 0.05 && peak <= 1 && Number.isFinite(rms) };
 }
