@@ -643,9 +643,11 @@ let lastBolt: { song: Song; rows: Row[]; grade: string; score: number; notes: Li
 
 // ---------- hear your cloth ----------
 
-let replay: { bus: Bus; raf: number; base: number; spb: number } | null = null;
+let replay: { bus: Bus; raf: number; base: number; spb: number; end: number } | null = null;
+let replayToken = 0;
 
 function stopReplay() {
+  replayToken++;
   if (!replay) return;
   cancelAnimationFrame(replay.raf);
   synth?.closeBus(replay.bus);
@@ -658,8 +660,12 @@ function stopReplay() {
 async function hearCloth() {
   if (replay) { stopReplay(); return; }
   if (!lastBolt) return;
+  const token = ++replayToken;
   if (!synth) { try { synth = new Synth(); } catch { return; } }
   try { await Promise.race([synth.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
+  // A second click, Esc, R or a new song while waiting cancels this one.
+  if (token !== replayToken || document.body.dataset.screen !== "result") return;
+  if (synth.ctx.state !== "running" && !bot) { $("res-hear").textContent = "Sound is blocked"; return; }
   const { song, notes } = lastBolt;
   const spb = secondsPerBeat(song);
   const bus = synth.openBus();
@@ -680,7 +686,7 @@ async function hearCloth() {
     if (!n.pick || n.pick.mark === "miss") continue;
     synth.pluck(n.midi, Math.max(base, base + n.beat * spb + n.pick.offset), n.pick.mark === "perfect");
   }
-  replay = { bus, raf: 0, base, spb };
+  replay = { bus, raf: 0, base, spb, end: base + total * spb + 2.8 };
   $("res-hear").textContent = "Stop";
   const head = $("playhead");
   const wrap = $("res-cloth-wrap");
@@ -696,8 +702,10 @@ async function hearCloth() {
     const y = cv.offsetTop + Math.max(0, k) * rowH;
     head.style.transform = `translateY(${y}px)`;
     head.style.height = `${Math.max(2, rowH)}px`;
-    if (y < wrap.scrollTop + 40 || y > wrap.scrollTop + wrap.clientHeight - 60) wrap.scrollTop = y - wrap.clientHeight / 3;
-    if (beat > songBeats(lastBolt!.song) + 2) { stopReplay(); return; }
+    const margin = Math.min(40, wrap.clientHeight / 4);
+    if (y < wrap.scrollTop + margin || y > wrap.scrollTop + wrap.clientHeight - margin) wrap.scrollTop = y - wrap.clientHeight / 2;
+    // Let the closing chord ring out before the bus closes.
+    if (heard(synth) > replay.end) { stopReplay(); return; }
     replay.raf = requestAnimationFrame(tick);
   };
   replay.raf = requestAnimationFrame(tick);

@@ -25,7 +25,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
         <ol class="how">
           <li><span class="keys"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd></span> or tap a lane as the shuttle reaches the beater.</li>
           <li>Perfect picks lie flat. Early or late picks shift the twill one thread.</li>
-          <li>At the end, keep the cloth: save it as a picture.</li>
+          <li>At the end, hear your cloth played back, gaps and all, and save it as a picture.</li>
         </ol>
         <p class="phones">Headphones help. Every sound is made live in your browser.</p>
       </div>
@@ -175,12 +175,12 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   }
   .song:hover { border-color: var(--walnut); background: #fffaf0; }
   @media (min-width: 520px) { .song { grid-template-columns: 120px minmax(0, 1fr); } }
+  .swatch { width: 100%; height: auto; aspect-ratio: 168 / 120; border-radius: 3px; display: block; box-shadow: 0 2px 6px rgba(43,29,18,0.2); }
   @media (min-width: 1200px) {
     .songs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .song { grid-template-columns: 1fr; align-items: start; height: 100%; gap: 0.75rem; }
+    .song { grid-template-columns: 1fr; align-items: start; align-content: start; height: 100%; gap: 0.75rem; }
     .swatch { aspect-ratio: auto; height: 84px; object-fit: cover; object-position: top; }
   }
-  .swatch { width: 100%; height: auto; aspect-ratio: 168 / 120; border-radius: 3px; display: block; box-shadow: 0 2px 6px rgba(43,29,18,0.2); }
   .song-text { display: grid; gap: 0.15rem; }
   .song-num { font: 600 0.72rem/1.2 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
   .song-title { font: 600 1.6rem/1.1 var(--serif); }

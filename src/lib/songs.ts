@@ -49,7 +49,7 @@ export const SONGS: Song[] = [
   {
     id: "linen",
     title: "Linen",
-    blurb: "A slow first bolt in plain quarter notes.",
+    blurb: "A slow first bolt: a simple tune in quarter notes.",
     bpm: 84,
     root: 57,
     chords: [I, vi, IV, V],
