@@ -145,6 +145,7 @@ function renderMenu() {
 const canvas = $<HTMLCanvasElement>("loom");
 const g = canvas.getContext("2d")!;
 const bolt = $<HTMLCanvasElement>("bolt");
+const hudStreak = $("hud-streak");
 const bg = bolt.getContext("2d")!;
 let W = 0, H = 0, dpr = 1;
 
@@ -383,20 +384,9 @@ function draw() {
 
   // Streak and timing meter at the top of the warp.
   meter(r, x0 + clothW / 2, 26, Math.min(200, clothW * 0.5));
-  if (r.streak >= 4) {
-    g.font = `600 ${Math.max(15, Math.min(20, laneW * 0.17))}px "Iowan Old Style", Palatino, Georgia, serif`;
-    g.textAlign = "left";
-    // Under the meter, on a linen tag, so it never runs into the early label.
-    const label = `${r.streak} in a row`;
-    // Under the meter, centered between lanes 2 and 3, clear of most shuttles' paths.
-    const lw = g.measureText(label).width + 12;
-    const lx = x0 + clothW / 2 - lw / 2;
-    g.fillStyle = "rgba(251,247,238,0.92)";
-    g.fillRect(lx, 46, lw, 26);
-    g.fillStyle = "#2b1d12";
-    g.fillText(label, lx + 6, 60);
-    g.textAlign = "center";
-  }
+  const streakText = r.streak >= 4 ? `${r.streak} in a row` : "";
+  if (hudStreak.textContent !== streakText) hudStreak.textContent = streakText;
+
 
   // Count-in.
   if (beat < 0 && beat > -BEATS_PER_BAR) {
