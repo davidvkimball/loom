@@ -3,7 +3,7 @@
   "title": "Loom",
   "tagline": "auto",
   "description": "auto",
-  "genre": "auto",
+  "genre": "puzzle-casual",
   "kind": "game",
   "build": {
     "command": "pnpm run build",
