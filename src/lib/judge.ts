@@ -94,5 +94,5 @@ export function gradeFor(score: number, missRate: number): Grade {
 export function timingLine(meanMs: number, spreadMs = 0): string {
   if (Math.abs(meanMs) > 12) return `You played ${Math.abs(meanMs)} ms ${meanMs < 0 ? "early" : "late"} on average.`;
   if (spreadMs <= 25) return "Your picks landed right on the beat.";
-  return `Centred on the beat, but picks wandered about ${spreadMs} ms either way.`;
+  return `Centered on the beat, but picks wandered about ${spreadMs} ms either way.`;
 }

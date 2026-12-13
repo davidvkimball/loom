@@ -1,0 +1,64 @@
+# Loom
+
+**Play the melody. Weave the cloth.**
+
+![Loom cover](docs/cover.png)
+
+Loom is a rhythm game you play in the browser. Every note you play throws a shuttle across a loom. Play the melody on the beat and it weaves a cloth: the lane you play is the treadle, so a melody that climbs and falls weaves diamonds. Rush a note and the thread slips a step. Miss one and the cloth keeps the gap, and the song plays on without that note. When the song ends, the cloth is yours: save it as a picture.
+
+- Three songs ("bolts"): **Linen** (84 bpm, quarter notes), **Indigo** (100 bpm, eighth notes), **Madder** (116 bpm, off-beat picks).
+- Keys **D F J K**, or tap a lane on a phone or tablet.
+- Every sound is synthesized live with Web Audio: plucked melody, reed-organ chords, a beater thump for the kick and a brushed shuttle for the shaker. No audio files.
+- Timing follows the music you actually hear (the audio clock's output timestamp), with an offset slider for Bluetooth headphones.
+
+## How the weave works
+
+The warp is threaded on four shafts in a pointed draft, 1 2 3 4 3 2. Each lane lifts two neighboring shafts (a 2/2 twill tie-up), so:
+
+| You play | The cloth shows |
+|---|---|
+| Lanes walking up and down | Diamonds and zigzags |
+| One lane again and again | A straight stripe |
+| A perfect pick | The row lies true |
+| An early or late pick | The row slips one thread left or right |
+| A miss | A gap where the warp floats bare |
+
+Each song changes weft color every eight bars, so a finished bolt has three bands. A perfect run weaves the song's clean pattern. Every real run is a little different, and the flaws show exactly where.
+
+| Start | Weaving | A perfect bolt | A rough bolt |
+|---|---|---|---|
+| ![Menu](docs/shot-menu-1440.png) | ![Playing](docs/shot-play-1440.png) | ![Result](docs/shot-result-1440.png) | ![Sloppy result](docs/shot-result-sloppy.png) |
+
+## Run it
+
+```sh
+pnpm install
+pnpm dev        # http://localhost:4321
+pnpm test       # unit tests, type check and production build
+```
+
+`pnpm build` writes a single-file game to `dist/` (the script is inlined and every link is relative), so it runs from any folder, subpath or sandboxed iframe on a static host.
+
+### Headless checks
+
+```sh
+pnpm build
+node scripts/browser-check.ts perfect indigo shot.png 1440 900   # the test bot plays the whole song
+node scripts/browser-check.ts sloppy madder shot.png 390 844      # a sloppy bot, on a phone-sized window
+node scripts/browser-check.ts menu x menu.png 1440 900
+node scripts/browser-check.ts cover x docs/cover.png 1500 1000   # regenerate the cover
+```
+
+The bot is turned on with `?bot=perfect` or `?bot=sloppy` and `&auto=<song>`; it never touches saved bests.
+
+## Files
+
+- `src/lib/songs.ts`: the three songs, written as bars of eight steps, and the chart builder
+- `src/lib/judge.ts`: timing windows (50 ms perfect, 110 ms slipped), scoring and grades
+- `src/lib/cloth.ts`: the draft, the tie-up and the cloth renderer
+- `src/lib/audio.ts`: the synth
+- `src/scripts/game.ts`: the loom screen, input, scheduling and results
+
+## Credits
+
+Made by David V. Kimball with Claude Code (Anthropic) as the coding tool. MIT license.
