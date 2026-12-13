@@ -10,6 +10,8 @@ Loom is a rhythm game you play in the browser. Every note you play throws a shut
 - Keys **D F J K**, or tap a lane on a phone or tablet.
 - Every sound is synthesized live with Web Audio: plucked melody, reed-organ chords, a beater thump for the kick and a brushed shuttle for the shaker. No audio files.
 - Timing follows the music you actually hear (the audio clock's output timestamp), with an offset slider for Bluetooth headphones.
+- The band answers your playing: a run of 8 adds off-beat shuttles, 16 adds a pickup on the beater, and the chords brighten as the run grows. A miss snaps a thread and drops the band back to bare.
+- Your best cloth for each song replaces the sample swatch on the menu.
 
 ## How the weave works
 
@@ -50,6 +52,16 @@ node scripts/browser-check.ts cover x docs/cover.png 1500 1000   # regenerate th
 ```
 
 The bot is turned on with `?bot=perfect` or `?bot=sloppy` and `&auto=<song>`; it never touches saved bests.
+
+## Custom sounds (optional)
+
+Drop recorded sounds (for example made with ElevenLabs Sound Effects) into `public/samples/` with a `manifest.json`:
+
+```json
+{ "pluck": { "file": "pluck.mp3", "midi": 69 }, "kick": "kick.mp3", "shaker": "shaker.mp3" }
+```
+
+`pluck` is the melody note (give the pitch it was recorded at as a MIDI number; 69 is A4) and is retuned for every note. `kick` replaces the beater thump and `shaker` the shuttle brush. Anything missing or broken falls back to the synth. No code change needed.
 
 ## Files
 
