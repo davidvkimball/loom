@@ -41,6 +41,7 @@ interface Run {
   streak: number;
   recent: number[];
   lastHit: number;
+  joined: { at: number; text: string } | null;
 }
 
 let synth: Synth | null = null;
@@ -369,6 +370,17 @@ function draw() {
   }
   g.globalAlpha = 1;
 
+  if (r.joined && t - r.joined.at < 1.4) {
+    g.globalAlpha = Math.min(1, 1.4 - (t - r.joined.at));
+    g.font = `italic 600 ${Math.max(16, Math.min(24, laneW * 0.2))}px "Iowan Old Style", Palatino, Georgia, serif`;
+    const jw = g.measureText(r.joined.text).width + 24;
+    g.fillStyle = "rgba(90,58,30,0.92)";
+    g.fillRect(x0 + clothW / 2 - jw / 2, fellY * 0.3 - 18, jw, 36);
+    g.fillStyle = "#fbf7ee";
+    g.fillText(r.joined.text, x0 + clothW / 2, fellY * 0.3 + 1);
+    g.globalAlpha = 1;
+  }
+
   // Streak and timing meter at the top of the warp.
   meter(r, x0 + clothW / 2, 26, Math.min(200, clothW * 0.5));
   if (r.streak >= 4) {
@@ -376,10 +388,13 @@ function draw() {
     g.textAlign = "left";
     // Under the meter, on a linen tag, so it never runs into the early label.
     const label = `${r.streak} in a row`;
+    // Under the meter, centered between lanes 2 and 3, clear of most shuttles' paths.
+    const lw = g.measureText(label).width + 12;
+    const lx = x0 + clothW / 2 - lw / 2;
     g.fillStyle = "rgba(251,247,238,0.92)";
-    g.fillRect(x0 + 4, 46, g.measureText(label).width + 12, 26);
+    g.fillRect(lx, 46, lw, 26);
     g.fillStyle = "#2b1d12";
-    g.fillText(label, x0 + 10, 60);
+    g.fillText(label, lx + 6, 60);
     g.textAlign = "center";
   }
 
@@ -456,7 +471,11 @@ function schedule(r: Run) {
       if (inBar === 2) synth.bass(r.song.root + chord[0] - 12 + (bar % 2 ? 7 : 0), at, r.spb * 2);
       if (inBar === 0 || inBar === 2) synth.beater(at, 0.5);
       synth.shuttle(at, inBar % 2 ? 0.05 : 0.07);
-      if (r.streak >= 8) synth.shuttle(audioAt(t + r.spb / 2), 0.04);
+      if (r.streak >= 8) {
+        synth.shuttle(audioAt(t + r.spb / 2), 0.06);
+        // The bass walks in eighths once the band has joined.
+        synth.bass(r.song.root + chord[0] - (inBar % 2 ? 0 : 12), audioAt(t + r.spb / 2), r.spb / 2);
+      }
       if (r.streak >= 16 && inBar === 3) synth.beater(audioAt(t + r.spb / 2), 0.28);
     }
   }
@@ -498,6 +517,7 @@ async function start(song: Song) {
     streak: 0,
     recent: [],
     lastHit: -9,
+    joined: null,
   };
   if (useAudioClock) audioSynced = true;
   $("hud-title").textContent = song.title;
@@ -544,6 +564,9 @@ function hit(lane: number, eventStamp?: number) {
   r.recent.push(offset);
   if (r.recent.length > 8) r.recent.shift();
   synth?.pluck(n.midi, synth.ctx.currentTime, mark === "perfect");
+  // From 16 in a row, a quiet third above joins every pick.
+  if (r.streak >= 16 && synth) synth.pluck(n.midi + (n.lane % 2 ? 3 : 4), synth.ctx.currentTime + 0.01, false);
+  if (r.streak === 8 || r.streak === 16) r.joined = { at: vnow(), text: r.streak === 8 ? "The band joins" : "Harmony joins" };
 }
 
 function expire(r: Run) {
@@ -641,6 +664,8 @@ function finish(r: Run) {
 
   show("result");
   $("res-grade").focus({ preventScroll: true });
+  // Play the cloth back straight away: it is the point of the result screen.
+  if (!bot && t.miss < t.total) setTimeout(() => { if (document.body.dataset.screen === "result" && !replay) void hearCloth(); }, 900);
   const done = { song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" };
   if (bot && params.has("hear")) {
     // Headless check of the replay: start it and report whether it is running.

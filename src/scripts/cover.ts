@@ -28,16 +28,16 @@ export function renderCover(): void {
     color: #2b1d12;
     font-family: ui-sans-serif, system-ui, sans-serif;
   }
-  .cover { width: calc(100 * var(--uw)); height: calc(100 * var(--u)); display: grid; grid-template-columns: 1fr 1.1fr; align-items: center; padding: 0 0 0 calc(8 * var(--uw)); overflow: hidden; }
+  .cover { width: calc(100 * var(--uw)); height: calc(100 * var(--u)); display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; padding: 0 0 0 calc(8 * var(--uw)); overflow: hidden; }
   .eyebrow { font: 600 calc(2.1 * var(--u))/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #6e5843; margin: 0; }
-  h1 { font: 600 calc(24 * var(--u))/0.9 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; margin: calc(2 * var(--u)) 0 calc(3 * var(--u)) -calc(0.5 * var(--u)); letter-spacing: -0.02em; }
+  h1 { font: 600 calc(22 * var(--u))/0.9 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; margin: calc(5 * var(--u)) 0 calc(3 * var(--u)) calc(-0.5 * var(--u)); letter-spacing: -0.02em; }
   .tag { font: calc(4.6 * var(--u))/1.3 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; margin: 0 0 calc(4 * var(--u)); }
   .keys { display: flex; gap: calc(1 * var(--u)); margin: 0; }
   kbd { font: 600 calc(2.6 * var(--u))/1 ui-sans-serif, system-ui, sans-serif; border: calc(0.3 * var(--u)) solid #5a3a1e; border-radius: calc(0.6 * var(--u)); padding: calc(1 * var(--u)) calc(1.4 * var(--u)); background: #fbf7ee; min-width: calc(2.4 * var(--u)); text-align: center; }
-  .cloths { display: flex; gap: calc(3 * var(--u)); justify-content: center; height: calc(100 * var(--u)); align-items: flex-start; transform: rotate(-8deg); transform-origin: center; }
-  .cloths canvas { width: auto; height: calc(115 * var(--u)); margin-top: -calc(8 * var(--u)); box-shadow: 0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(43,29,18,0.3); }
-  .cloths canvas:nth-child(2) { margin-top: -calc(14 * var(--u)); }
-  .cloths canvas:nth-child(3) { margin-top: -calc(4 * var(--u)); }
+  .cloths { margin-left: calc(5 * var(--uw)); display: flex; gap: calc(3 * var(--u)); justify-content: center; height: calc(100 * var(--u)); align-items: flex-start; transform: rotate(-8deg); transform-origin: center; }
+  .cloths canvas { width: auto; height: calc(115 * var(--u)); margin-top: calc(-8 * var(--u)); box-shadow: 0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(43,29,18,0.3); }
+  .cloths canvas:nth-child(2) { margin-top: calc(-14 * var(--u)); }
+  .cloths canvas:nth-child(3) { margin-top: calc(-4 * var(--u)); }
 `;
   document.head.append(style);
 
