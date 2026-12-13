@@ -75,8 +75,11 @@ export function drawCloth(ctx: CanvasRenderingContext2D, rows: Row[], o: DrawOpt
       }
       continue;
     }
-    const weftDark = shade(row.weft, -0.3);
-    const weftLight = shade(row.weft, 0.22);
+    // A slipped pick is beaten in loose: paler, as well as shifted a thread.
+    const slipped = row.mark === "early" || row.mark === "late";
+    const weftBase = slipped ? shade(row.weft, 0.3) : row.weft;
+    const weftDark = shade(weftBase, -0.3);
+    const weftLight = shade(weftBase, 0.22);
     for (let x = 0; x < cols; x++) {
       const px = o.x + x * c;
       if (cell(row, x) === "warp") {
@@ -88,7 +91,7 @@ export function drawCloth(ctx: CanvasRenderingContext2D, rows: Row[], o: DrawOpt
         ctx.fillRect(px, y, c * 0.12, c);
         ctx.fillRect(px + c * 0.88, y, c * 0.12, c);
       } else {
-        ctx.fillStyle = row.weft;
+        ctx.fillStyle = weftBase;
         ctx.fillRect(px, y, c, c);
         ctx.fillStyle = weftLight;
         ctx.fillRect(px, y + c * 0.25, c, c * 0.22);

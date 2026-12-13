@@ -123,6 +123,30 @@ export class Synth {
     const g = this.env(t, level, 0.003, 0.28);
     o.connect(g).connect(this.dest);
     o.start(t); o.stop(t + 0.35);
+    // A short wooden click on top, so the kick reads on small speakers.
+    const c = this.ctx.createBufferSource();
+    c.buffer = this.noise;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1500;
+    bp.Q.value = 1.4;
+    const cg = this.env(t, level * 0.35, 0.001, 0.025);
+    c.connect(bp).connect(cg).connect(this.dest);
+    c.start(t, Math.random() * 0.5, 0.05);
+  }
+
+  /** A thread snapping: a missed pick. */
+  snap(t: number): void {
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.noise;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(2400, t);
+    bp.frequency.exponentialRampToValueAtTime(500, t + 0.12);
+    bp.Q.value = 6;
+    const g = this.env(t, 0.2, 0.002, 0.13);
+    s.connect(bp).connect(g).connect(this.dest);
+    s.start(t, Math.random() * 0.5, 0.16);
   }
 
   /** The shuttle sliding through the shed: a short brushed noise. */
@@ -139,22 +163,26 @@ export class Synth {
   }
 
   bass(midi: number, t: number, dur: number): void {
+    // A filtered triangle, so the bass keeps some harmonics on laptop speakers.
     const o = this.ctx.createOscillator();
-    o.type = "sine";
+    o.type = "triangle";
     o.frequency.value = mtof(midi);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 700;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
     g.gain.setTargetAtTime(0.0001, t + dur * 0.7, dur * 0.12);
-    o.connect(g).connect(this.dest);
+    o.connect(lp).connect(g).connect(this.dest);
     o.start(t); o.stop(t + dur + 0.2);
   }
 
   /** A soft reed-organ chord under each bar. */
-  pad(midis: number[], t: number, dur: number): void {
+  pad(midis: number[], t: number, dur: number, cutoff = 1100): void {
     const lp = this.ctx.createBiquadFilter();
     lp.type = "lowpass";
-    lp.frequency.value = 1100;
+    lp.frequency.value = cutoff;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.05, t + 0.25);
