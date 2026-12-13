@@ -123,3 +123,10 @@ test("shade returns hex, so a shade of a shade still works", async () => {
   assert.match(shade(once, -0.3), /^#[0-9a-f]{6}$/);
   assert.notEqual(shade(once, -0.3), "#000000");
 });
+
+test("melody and harmony notes stay in each song's pentatonic key", () => {
+  for (const s of SONGS) for (let bar = 0; bar < s.bars.length; bar++) for (let lane = 0; lane < 6; lane++) {
+    const d = (((pitchFor(s, bar, lane) - s.root) % 12) + 12) % 12;
+    assert.ok([0, 2, 4, 7, 9].includes(d), `${s.id} bar ${bar} lane ${lane} degree ${d}`);
+  }
+});

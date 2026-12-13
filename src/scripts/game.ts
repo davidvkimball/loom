@@ -1,4 +1,4 @@
-import { SONGS, buildChart, chordForBar, songBeats, secondsPerBeat, BEATS_PER_BAR, type Song, type Note } from "../lib/songs.ts";
+import { SONGS, buildChart, pitchFor, chordForBar, songBeats, secondsPerBeat, BEATS_PER_BAR, type Song, type Note } from "../lib/songs.ts";
 import { judge, matchTap, tally, timingLine, GRADE_NOTES, GOOD, PERFECT, type Pick, type Mark } from "../lib/judge.ts";
 import { drawCloth, COLS, type Row } from "../lib/cloth.ts";
 import { Synth, selfTest, type Bus } from "../lib/audio.ts";
@@ -463,8 +463,9 @@ function schedule(r: Run) {
       synth.shuttle(at, inBar % 2 ? 0.05 : 0.07);
       if (r.streak >= 8) {
         synth.shuttle(audioAt(t + r.spb / 2), 0.06);
-        // The bass walks in eighths once the band has joined.
-        synth.bass(r.song.root + chord[0] - (inBar % 2 ? 0 : 12), audioAt(t + r.spb / 2), r.spb / 2);
+        // The bass answers on the off-beats an octave above the note it is holding.
+        const held = r.song.root + chord[0] - 12 + (inBar >= 2 && bar % 2 ? 7 : 0);
+        synth.bass(held + 12, audioAt(t + r.spb / 2), r.spb / 2, 0.6);
       }
       if (r.streak >= 16 && inBar === 3) synth.beater(audioAt(t + r.spb / 2), 0.28);
     }
@@ -555,7 +556,7 @@ function hit(lane: number, eventStamp?: number) {
   if (r.recent.length > 8) r.recent.shift();
   synth?.pluck(n.midi, synth.ctx.currentTime, mark === "perfect");
   // From 16 in a row, a quiet third above joins every pick.
-  if (r.streak >= 16 && synth) synth.pluck(n.midi + (n.lane % 2 ? 3 : 4), synth.ctx.currentTime + 0.01, false);
+  if (r.streak >= 16 && synth) synth.pluck(pitchFor(r.song, n.bar, n.lane + 2), synth.ctx.currentTime + 0.01, false, 0.45);
   if (r.streak === 8 || r.streak === 16) r.joined = { at: vnow(), text: r.streak === 8 ? "The band joins" : "Harmony joins" };
 }
 
@@ -655,7 +656,10 @@ function finish(r: Run) {
   show("result");
   $("res-grade").focus({ preventScroll: true });
   // Play the cloth back straight away: it is the point of the result screen.
-  if (!bot && t.miss < t.total) setTimeout(() => { if (document.body.dataset.screen === "result" && !replay) void hearCloth(); }, 900);
+  if (!bot && t.miss < t.total) {
+    const token = replayToken;
+    autoHear = window.setTimeout(() => { if (token === replayToken && document.body.dataset.screen === "result" && !replay) void hearCloth(); }, 900);
+  }
   const done = { song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" };
   if (bot && params.has("hear")) {
     // Headless check of the replay: start it and report whether it is running.
@@ -670,7 +674,10 @@ let lastBolt: { song: Song; rows: Row[]; grade: string; score: number; notes: Li
 let replay: { bus: Bus; raf: number; base: number; spb: number; end: number } | null = null;
 let replayToken = 0;
 
+let autoHear = 0;
+
 function stopReplay() {
+  clearTimeout(autoHear);
   replayToken++;
   if (!replay) return;
   cancelAnimationFrame(replay.raf);
@@ -684,6 +691,7 @@ function stopReplay() {
 async function hearCloth() {
   if (replay) { stopReplay(); return; }
   if (!lastBolt) return;
+  clearTimeout(autoHear);
   const token = ++replayToken;
   if (!synth) { try { synth = new Synth(); } catch { return; } }
   try { await Promise.race([synth.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
@@ -765,8 +773,6 @@ function saveCloth() {
     document.body.append(a);
     a.click();
     a.remove();
-    // Hosts that embed the game in a sandboxed iframe may block downloads: open the picture too.
-    if (window.self !== window.top) window.open(a.href, "_blank");
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }, "image/png");
 }

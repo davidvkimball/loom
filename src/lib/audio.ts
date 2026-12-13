@@ -139,11 +139,11 @@ export class Synth {
   }
 
   /** The player's pick: a plucked, kalimba-like tone. Bright when perfect. */
-  pluck(midi: number, t: number, bright = true): void {
+  pluck(midi: number, t: number, bright = true, level = 1): void {
     const sp = this.samples.pluck;
-    if (sp) { this.play(sp.buf, t, bright ? 0.9 : 0.6, Math.pow(2, (midi - sp.midi) / 12), true); return; }
+    if (sp) { this.play(sp.buf, t, (bright ? 0.9 : 0.6) * level, Math.pow(2, (midi - sp.midi) / 12), true); return; }
     const f = mtof(midi);
-    const g = this.env(t, bright ? 0.32 : 0.22, 0.004, 1.1);
+    const g = this.env(t, (bright ? 0.32 : 0.22) * level, 0.004, 1.1);
     const lp = this.ctx.createBiquadFilter();
     lp.type = "lowpass";
     lp.frequency.setValueAtTime(bright ? 5200 : 2600, t);
@@ -226,7 +226,7 @@ export class Synth {
     s.start(t, Math.random() * 0.5, 0.12);
   }
 
-  bass(midi: number, t: number, dur: number): void {
+  bass(midi: number, t: number, dur: number, level = 1): void {
     // A filtered triangle, so the bass keeps some harmonics on laptop speakers.
     const o = this.ctx.createOscillator();
     o.type = "triangle";
@@ -236,7 +236,7 @@ export class Synth {
     lp.frequency.value = 700;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.22 * level, t + 0.02);
     g.gain.setTargetAtTime(0.0001, t + dur * 0.7, dur * 0.12);
     o.connect(lp).connect(g).connect(this.dest);
     o.start(t); o.stop(t + dur + 0.2);
