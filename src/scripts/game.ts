@@ -10,6 +10,8 @@ const bot = params.get("bot"); // "perfect" | "sloppy" | null
 const freezeBar = Number(params.get("freeze") ?? "-1");
 
 const KEYS = ["d", "f", "j", "k"];
+// Match physical keys, so D F J K work on any keyboard layout.
+const CODES = ["KeyD", "KeyF", "KeyJ", "KeyK"];
 const held = [false, false, false, false];
 const pointerLane = new Map<number, number>();
 const LEAD = 1.7; // seconds a shuttle takes to fall to the fell
@@ -62,6 +64,8 @@ function now(): number {
   }
   return (performance.now() - perfBase) / 1000;
 }
+/** What the player sees: game time shifted by the offset slider. */
+const vnow = () => now() - calibMs / 1000;
 const audioAt = (t: number) => t + (run?.audioOffset ?? 0);
 
 // ---------- screens ----------
@@ -233,7 +237,8 @@ function meter(r: Run, cx: number, y: number, w: number) {
 
 function draw() {
   const r = run!;
-  const t = now();
+  // The offset slider moves what you see as well as what is judged.
+  const t = vnow();
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
   const { cell, clothW, x0, fellY, laneW } = layout();
@@ -407,12 +412,13 @@ function schedule(r: Run) {
     r.audioOffset = synth.ctx.currentTime - now() - latency(synth);
     audioSynced = true;
   }
-  const horizon = now() + 0.25;
+  // Look ahead on the audio clock itself, which runs ahead of heard time by the output latency.
+  const horizon = synth.ctx.currentTime + 0.25;
   const total = songBeats(r.song);
   while (r.scheduledBeat <= total) {
     const b = r.scheduledBeat;
     const t = r.t0 + b * r.spb;
-    if (t > horizon) break;
+    if (audioAt(t) > horizon) break;
     const at = audioAt(t);
     r.scheduledBeat++;
     // Skip beats that are already past (a hidden tab, a long hitch) instead of bursting them.
@@ -506,7 +512,7 @@ function hit(lane: number, eventStamp?: number) {
     // Taps in the count-in or after the last pick are free.
     const first = r.notes[0].time - GOOD, last = r.notes[r.notes.length - 1].time + GOOD;
     if (tap >= first && tap <= last) r.stray++;
-    r.flashes.push({ lane, at: now(), mark: "stray" });
+    r.flashes.push({ lane, at: vnow(), mark: "stray" });
     synth?.knock(synth.ctx.currentTime);
     return;
   }
@@ -515,11 +521,11 @@ function hit(lane: number, eventStamp?: number) {
   const mark = judge(offset)!;
   n.done = true;
   n.pick = { mark, offset };
-  r.flashes.push({ lane, at: now(), mark });
+  r.flashes.push({ lane, at: vnow(), mark });
   r.streak++;
   // The band opens up as your run grows, and drops back to bare on a miss.
   if (r.streak % 4 === 0) synth?.warmth(r.bus, r.streak / 24);
-  r.lastHit = now();
+  r.lastHit = vnow();
   r.recent.push(offset);
   if (r.recent.length > 8) r.recent.shift();
   synth?.pluck(n.midi, synth.ctx.currentTime, mark === "perfect");
@@ -534,7 +540,7 @@ function expire(r: Run) {
     if (t - n.time > GOOD) {
       n.done = true;
       n.pick = { mark: "miss", offset: 0 };
-      r.flashes.push({ lane: n.lane, at: now(), mark: "miss" });
+      r.flashes.push({ lane: n.lane, at: vnow(), mark: "miss" });
       if (r.streak > 0) synth?.warmth(r.bus, 0);
       r.streak = 0;
       // One snap per frame, so a hitch can't stack a burst of them.
@@ -618,7 +624,7 @@ function finish(r: Run) {
   lastBolt = { song: r.song, rows, grade: t.grade, score: t.score };
 
   show("result");
-  $("res-again").focus({ preventScroll: true });
+  $("res-grade").focus({ preventScroll: true });
   report({ song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" });
 }
 
@@ -674,14 +680,14 @@ window.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   if (document.body.dataset.screen === "play") {
-    const lane = KEYS.indexOf(key);
+    const lane = CODES.indexOf(e.code);
     if (lane >= 0) { e.preventDefault(); held[lane] = true; if (!e.repeat) hit(lane, e.timeStamp); return; }
     if (key === "escape") { e.preventDefault(); toMenu(); }
     return;
   }
   if (document.body.dataset.screen === "result") {
     if (key === "escape") { e.preventDefault(); toMenu(); }
-    else if (key === "r" && !e.repeat) { e.preventDefault(); if (lastBolt) start(lastBolt.song); }
+    else if (e.code === "KeyR" && !e.repeat) { e.preventDefault(); if (lastBolt) start(lastBolt.song); }
   }
 });
 
@@ -689,7 +695,7 @@ function releaseAll() { held.fill(false); pointerLane.clear(); }
 window.addEventListener("keyup", (e) => {
   // macOS sends no keyup for a letter released while Cmd is down.
   if (e.key === "Meta") { releaseAll(); return; }
-  const lane = KEYS.indexOf(e.key.toLowerCase());
+  const lane = CODES.indexOf(e.code);
   if (lane >= 0) held[lane] = false;
 });
 window.addEventListener("blur", releaseAll);

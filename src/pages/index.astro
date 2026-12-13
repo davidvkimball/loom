@@ -35,7 +35,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
         <div class="calib">
           <label for="calib">Timing offset <span id="calib-out" class="calib-out">0 ms</span></label>
           <input id="calib" type="range" min="-120" max="120" step="5" value="0" aria-describedby="calib-help" />
-          <p id="calib-help" class="calib-help">If perfect picks keep reading late, move this right. Bluetooth headphones often need +60 to +100 ms.</p>
+          <p id="calib-help" class="calib-help">Most browsers already correct for headphone delay. If your picks still read late, move this right; if early, move it left.</p>
         </div>
       </div>
     </section>
@@ -67,7 +67,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
       </div>
       <div class="res-card" aria-live="polite">
         <p id="res-song" class="eyebrow"></p>
-        <h2 id="res-grade" class="res-grade">Fine</h2>
+        <h2 id="res-grade" class="res-grade" tabindex="-1">Fine</h2>
         <p id="res-note" class="res-note"></p>
         <p class="res-score"><span id="res-score">0</span><span id="res-best" class="res-best"></span></p>
         <dl class="res-stats">
@@ -236,6 +236,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   .res-cloth-wrap { justify-self: center; max-height: 80vh; overflow: auto; padding: 14px; background: #fbf7ee; border-radius: 4px; box-shadow: 0 10px 30px rgba(43,29,18,0.18); }
   .res-cloth { display: block; width: 210px; max-width: 100%; height: auto; image-rendering: pixelated; }
   @media (max-width: 859px) { .res-cloth-wrap { max-height: 32vh; } .result { gap: 1.25rem; } }
+  .res-grade:focus { outline: none; }
   .res-grade { font-size: clamp(3.5rem, 9vw, 6rem); line-height: 1; margin: 0.4rem 0 0.5rem; }
   .res-note { font: 1.15rem/1.5 var(--serif); }
   .res-score { margin-top: 1rem; font: 600 2.4rem/1 var(--serif); display: flex; align-items: baseline; gap: 0.75rem; font-variant-numeric: tabular-nums; }
