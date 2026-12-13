@@ -346,9 +346,12 @@ function draw() {
   if (r.streak >= 4) {
     g.font = `600 ${Math.max(15, Math.min(20, laneW * 0.17))}px "Iowan Old Style", Palatino, Georgia, serif`;
     g.textAlign = "left";
+    // Under the meter, on a linen tag, so it never runs into the early label.
+    const label = `${r.streak} in a row`;
+    g.fillStyle = "rgba(251,247,238,0.92)";
+    g.fillRect(x0 + 4, 46, g.measureText(label).width + 12, 26);
     g.fillStyle = "#2b1d12";
-    // On narrow looms the streak goes under the meter instead of beside it.
-    g.fillText(`${r.streak} in a row`, x0 + 10, clothW < 460 ? 56 : 26);
+    g.fillText(label, x0 + 10, 60);
     g.textAlign = "center";
   }
 
