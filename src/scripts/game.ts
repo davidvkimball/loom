@@ -185,7 +185,10 @@ function resize() {
 window.addEventListener("resize", () => { if (run) resize(); });
 
 function layout() {
-  const cell = Math.max(4, Math.floor(Math.min(W - 24, 560) / COLS));
+  // Tall screens (1440p and up) get a wider loom, so it fills the window instead of a
+  // narrow strip down the middle.
+  const maxW = H >= 1100 ? Math.min(820, Math.round(H * 0.6)) : 560;
+  const cell = Math.max(4, Math.floor(Math.min(W - 24, maxW) / COLS));
   const clothW = cell * COLS;
   const x0 = Math.round((W - clothW) / 2);
   // On wide screens the beater sits higher, so more of the cloth shows while you play.

@@ -238,6 +238,11 @@ const description = "A rhythm game where every note you play throws a shuttle. P
     .side { grid-row: 2; grid-column: 3; display: flex; padding: 13px var(--gutter) var(--space-8); min-height: 0; }
     .bolt { width: min(100%, 220px); height: 100%; display: block; }
   }
+  /* 1440p-tall desktop windows: a wider loom column (the drawing scales with it). */
+  @media (min-width: 1800px) and (min-height: 1200px) {
+    .play { grid-template-columns: minmax(0, 1fr) minmax(0, 860px) minmax(0, 1fr); }
+    .side-left, .side-right { font-size: 1.05rem; }
+  }
 
   /* Result: the cloth hangs from the warp. */
   .result {
