@@ -19,7 +19,7 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   <body data-screen="menu">
     <section id="menu" class="menu" aria-labelledby="brand">
       <div class="intro">
-        <p class="eyebrow">A rhythm game in three bolts</p>
+        <p class="eyebrow">A rhythm game in four bolts</p>
         <h1 id="brand">Loom</h1>
         <p class="lede">Every note you play throws a shuttle. Play the melody on the beat and it weaves a cloth: climb the lanes and the pattern climbs with you, rush a note and the thread slips, miss one and the cloth keeps the gap.</p>
         <ol class="how">
@@ -173,6 +173,11 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   }
   .song:hover { border-color: var(--walnut); background: #fffaf0; }
   @media (min-width: 520px) { .song { grid-template-columns: 120px minmax(0, 1fr); } }
+  @media (min-width: 1200px) {
+    .songs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .song { grid-template-columns: 1fr; align-items: start; height: 100%; gap: 0.75rem; }
+    .swatch { aspect-ratio: auto; height: 84px; object-fit: cover; object-position: top; }
+  }
   .swatch { width: 100%; height: auto; aspect-ratio: 168 / 120; border-radius: 3px; display: block; box-shadow: 0 2px 6px rgba(43,29,18,0.2); }
   .song-text { display: grid; gap: 0.15rem; }
   .song-num { font: 600 0.72rem/1.2 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }

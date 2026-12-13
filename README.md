@@ -6,7 +6,7 @@
 
 Loom is a rhythm game you play in the browser. Every note you play throws a shuttle across a loom. Play the melody on the beat and it weaves a cloth: the lane you play is the treadle, so a melody that climbs and falls weaves diamonds. Rush a note and the thread slips a step. Miss one and the cloth keeps the gap, and the song plays on without that note. When the song ends, the cloth is yours: save it as a picture.
 
-- Three songs ("bolts"): **Linen** (84 bpm, quarter notes), **Indigo** (100 bpm, eighth notes), **Madder** (116 bpm, off-beat picks).
+- Four songs ("bolts"): **Linen** (84 bpm, quarter notes), **Indigo** (100 bpm, eighth notes), **Madder** (116 bpm, off-beat picks) and **Walnut** (126 bpm, runs of eighths).
 - Keys **D F J K**, or tap a lane on a phone or tablet.
 - Every sound is synthesized live with Web Audio: plucked melody, reed-organ chords, a beater thump for the kick and a brushed shuttle for the shaker. No audio files.
 - Timing follows the music you actually hear (the audio clock's output timestamp), with an offset slider for Bluetooth headphones.
@@ -66,7 +66,7 @@ Drop recorded sounds (for example made with ElevenLabs Sound Effects) into `publ
 
 ## Files
 
-- `src/lib/songs.ts`: the three songs, written as bars of eight steps, and the chart builder
+- `src/lib/songs.ts`: the four songs, written as bars of eight steps, and the chart builder
 - `src/lib/judge.ts`: timing windows (50 ms perfect, 110 ms slipped), scoring and grades
 - `src/lib/cloth.ts`: the draft, the tie-up and the cloth renderer
 - `src/lib/audio.ts`: the synth

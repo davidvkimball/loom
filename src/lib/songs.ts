@@ -15,7 +15,7 @@ export interface Song {
   warp: string;
   wefts: string[];
   bars: string[];
-  level: "gentle" | "steady" | "brisk";
+  level: "gentle" | "steady" | "brisk" | "deft";
 }
 
 export interface Note {
@@ -98,6 +98,25 @@ export const SONGS: Song[] = [
       ...rep(["12.34.32", "1.2..34."], 2),
       ...rep(["1234.432", "1.21.2.."], 2),
       ...rep(["1.23.4.3", "21.2.3.."], 2),
+    ],
+  },
+  {
+    id: "walnut",
+    title: "Walnut",
+    blurb: "Runs of eighths at speed, for a dark cloth with no gaps.",
+    bpm: 126,
+    root: 48,
+    chords: [vi, ii, V, I],
+    warp: "#efe5d1",
+    wefts: ["#5b3a22", "#a0662d", "#2f1f14"],
+    level: "deft",
+    bars: [
+      ...rep(["12341234", "3.2.1.2."], 2),
+      ...rep(["1234.321", "23432.1."], 2),
+      ...rep([".1.2.3.4", "43214321"], 2),
+      ...rep(["12343212", "1.23.4.."], 2),
+      ...rep(["4.3.2123", "4321.234"], 2),
+      ...rep(["12343212", "34321..."], 2),
     ],
   },
 ];
