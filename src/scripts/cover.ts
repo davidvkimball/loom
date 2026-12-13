@@ -5,38 +5,28 @@ import { drawCloth, COLS, type Row } from "../lib/cloth.ts";
 
 export function renderCover(): void {
   document.body.innerHTML = `<main class="cover">
-      <div class="words">
-        <p class="eyebrow">A rhythm game</p>
-        <h1>Loom</h1>
+      <div class="band words">
+        <h1>loom</h1>
         <p class="tag">Play the melody.<br />Weave the cloth.</p>
         <p class="keys"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd></p>
       </div>
       <div class="cloths">
         <canvas data-song="linen"></canvas>
-        <canvas data-song="indigo"></canvas>
+        <canvas data-song="cochineal"></canvas>
         <canvas data-song="madder"></canvas>
       </div>
     </main>`;
   const style = document.createElement("style");
   style.textContent = `
-  html, body { margin: 0; }
-  body {
-    background-color: #f3ecde;
-    background-image:
-      repeating-linear-gradient(0deg, rgba(90,58,30,0.035) 0 1px, transparent 1px 3px),
-      repeating-linear-gradient(90deg, rgba(90,58,30,0.03) 0 1px, transparent 1px 4px);
-    color: #2b1d12;
-    font-family: ui-sans-serif, system-ui, sans-serif;
-  }
-  .cover { width: calc(100 * var(--uw)); height: calc(100 * var(--u)); display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; padding: 0 0 0 calc(8 * var(--uw)); overflow: hidden; }
-  .eyebrow { font: 600 calc(2.1 * var(--u))/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.16em; text-transform: uppercase; color: #6e5843; margin: 0; }
-  h1 { font: 600 calc(22 * var(--u))/0.9 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; margin: calc(5 * var(--u)) 0 calc(3 * var(--u)) calc(-0.5 * var(--u)); letter-spacing: -0.02em; }
-  .tag { font: calc(4.6 * var(--u))/1.3 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; margin: 0 0 calc(4 * var(--u)); }
-  .keys { display: flex; gap: calc(1 * var(--u)); margin: 0; }
-  kbd { font: 600 calc(2.6 * var(--u))/1 ui-sans-serif, system-ui, sans-serif; border: calc(0.3 * var(--u)) solid #5a3a1e; border-radius: calc(0.6 * var(--u)); padding: calc(1 * var(--u)) calc(1.4 * var(--u)); background: #fbf7ee; min-width: calc(2.4 * var(--u)); text-align: center; }
-  .cloths { margin-left: calc(5 * var(--uw)); display: flex; gap: calc(3 * var(--u)); justify-content: center; height: calc(100 * var(--u)); align-items: flex-start; transform: rotate(-8deg); transform-origin: center; }
-  .cloths canvas { width: auto; height: calc(115 * var(--u)); margin-top: calc(-8 * var(--u)); box-shadow: 0 calc(2 * var(--u)) calc(5 * var(--u)) rgba(43,29,18,0.3); }
-  .cloths canvas:nth-child(2) { margin-top: calc(-14 * var(--u)); }
+  .cover { position: relative; width: calc(100 * var(--uw)); height: calc(100 * var(--u)); overflow: hidden; }
+  .words { position: absolute; left: 0; right: 0; top: calc(26 * var(--u)); padding: calc(5 * var(--u)) calc(7 * var(--uw)); display: grid; gap: calc(2.4 * var(--u)); z-index: 1; }
+  .words h1 { font-size: calc(13.5 * var(--u)); line-height: 0.8; }
+  .words .tag { font-size: calc(4.4 * var(--u)); }
+  .words kbd { font-size: calc(2.6 * var(--u)); }
+  .cloths { position: absolute; right: calc(6 * var(--uw)); top: 0; display: flex; gap: calc(3 * var(--u)); z-index: 2; }
+  .cloths canvas { display: block; width: calc(14 * var(--uw)); height: auto; image-rendering: pixelated; box-shadow: 0 calc(1.2 * var(--u)) 0 calc(-0.4 * var(--u)) rgb(0 0 0 / 0.45), 0 calc(3 * var(--u)) calc(6 * var(--u)) rgb(0 0 0 / 0.5); }
+  .cloths canvas:nth-child(1) { margin-top: calc(-12 * var(--u)); }
+  .cloths canvas:nth-child(2) { margin-top: calc(-26 * var(--u)); }
   .cloths canvas:nth-child(3) { margin-top: calc(-4 * var(--u)); }
 `;
   document.head.append(style);

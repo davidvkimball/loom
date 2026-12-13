@@ -17,6 +17,7 @@ const pointerLane = new Map<number, number>();
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const LEAD = 1.7; // seconds a shuttle takes to fall to the fell
 const AIM = 18; // the landing slots sit this far above the fell
+const THROW = 0.16; // seconds the shuttle takes to cross the warp after a hit
 
 const store = {
   get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },
@@ -42,6 +43,7 @@ interface Run {
   recent: number[];
   lastHit: number;
   joined: { at: number; text: string } | null;
+  throws: { at: number; dir: number; weft: string }[];
 }
 
 let synth: Synth | null = null;
@@ -112,33 +114,48 @@ function bestFor(id: string): { score: number; grade: string } | null {
 function renderMenu() {
   const list = $("songs");
   list.innerHTML = "";
-  SONGS.forEach((song, k) => {
+  for (const song of SONGS) {
     const li = document.createElement("li");
     const btn = document.createElement("button");
-    btn.className = "song";
+    btn.className = "bolt-band";
     btn.type = "button";
     btn.dataset.song = song.id;
     const best = bestFor(song.id);
-    const notes = buildChart(song).length;
     btn.innerHTML = `
-      <canvas class="swatch" width="168" height="120" aria-hidden="true"></canvas>
-      <span class="song-text">
-        <span class="song-num">No. ${k + 1}</span>
+      <canvas aria-hidden="true"></canvas>
+      <span class="bolt-tag">
         <span class="song-title">${song.title}</span>
-        <span class="song-blurb">${song.blurb}</span>
-        <span class="song-meta">${song.bpm} bpm · ${notes} picks · ${song.level}</span>
-        <span class="song-best">${best ? `Best: ${best.grade}, ${best.score} · your cloth` : "Not woven yet"}</span>
+        <span class="song-meta">${song.bpm} bpm</span>
+        <span class="song-best">${best ? `${best.grade} ${best.score}` : ""}</span>
       </span>`;
+    if (!best) btn.querySelector(".song-best")!.remove();
     btn.setAttribute("aria-label", `${song.title}, ${song.bpm} beats per minute, ${song.level}. ${best ? `Best ${best.grade}, ${best.score}.` : "Not woven yet."}`);
     btn.addEventListener("click", () => start(song));
     li.append(btn);
     list.append(li);
+  }
+  requestAnimationFrame(paintBands);
+}
+
+/** Each song band is its own cloth, woven across the whole warp: your best if you have one. */
+function paintBands() {
+  document.querySelectorAll<HTMLButtonElement>(".bolt-band").forEach((btn) => {
+    const song = SONGS.find((s) => s.id === btn.dataset.song)!;
     const cv = btn.querySelector("canvas")!;
-    const ctx = cv.getContext("2d")!;
-    const mine = savedCloth(song);
-    drawCloth(ctx, (mine ?? perfectRows(song)).slice(0, 30), { x: 0, y: 0, cell: 4, warp: song.warp });
+    const cell = 4;
+    const cols = Math.ceil(btn.clientWidth / cell);
+    const rows = Math.ceil(btn.clientHeight / cell);
+    cv.width = cols * cell;
+    cv.height = rows * cell;
+    const all = savedCloth(song) ?? perfectRows(song);
+    // Start a few rows into the middle section so each band shows its main colour.
+    const from = Math.floor(all.length / 3);
+    const pick: Row[] = [];
+    for (let k = 0; k < rows; k++) pick.push(all[(from + k) % all.length]);
+    drawCloth(cv.getContext("2d")!, pick, { x: 0, y: 0, cell, cols, warp: song.warp });
   });
 }
+window.addEventListener("resize", () => { if (document.body.dataset.screen === "menu") paintBands(); });
 
 // ---------- canvas ----------
 
@@ -184,10 +201,14 @@ function rowsOf(r: Run): Row[] {
   return rows;
 }
 
+const FACE = '"Anybody", ui-sans-serif, sans-serif';
+const C = { flax: "#dccfae", flaxHi: "#f1e7cf", walnut: "#4a2c1a", walnutDeep: "#2a170d", weld: "#d4a32c", madder: "#a33a2b", ink: "#24140b" };
+
+/** A boat shuttle, pointed at both ends, with its bobbin of weft showing. */
 function shuttle(x: number, y: number, w: number, weft: string, alpha: number) {
-  const h = Math.max(10, w * 0.2);
+  const h = Math.max(10, w * 0.22);
   g.globalAlpha = alpha;
-  g.fillStyle = "#7a4e2a";
+  g.fillStyle = "#8a5a30";
   g.beginPath();
   g.moveTo(x - w / 2, y);
   g.quadraticCurveTo(x - w * 0.3, y - h / 2, x, y - h / 2);
@@ -195,12 +216,12 @@ function shuttle(x: number, y: number, w: number, weft: string, alpha: number) {
   g.quadraticCurveTo(x + w * 0.3, y + h / 2, x, y + h / 2);
   g.quadraticCurveTo(x - w * 0.3, y + h / 2, x - w / 2, y);
   g.fill();
-  g.fillStyle = "#a8743f";
-  g.fillRect(x - w * 0.32, y - h * 0.12, w * 0.64, h * 0.12);
-  g.fillStyle = "#2b1d12";
-  g.fillRect(x - w * 0.2, y - h * 0.28, w * 0.4, h * 0.56);
+  g.fillStyle = "#c08a50";
+  g.fillRect(x - w * 0.32, y - h * 0.18, w * 0.64, h * 0.12);
+  g.fillStyle = C.walnutDeep;
+  g.fillRect(x - w * 0.21, y - h * 0.3, w * 0.42, h * 0.6);
   g.fillStyle = weft;
-  g.fillRect(x - w * 0.17, y - h * 0.22, w * 0.34, h * 0.44);
+  g.fillRect(x - w * 0.18, y - h * 0.22, w * 0.36, h * 0.44);
   g.globalAlpha = 1;
 }
 
@@ -211,35 +232,28 @@ function slot(x: number, y: number, w: number, h: number, on: boolean) {
   g.quadraticCurveTo(x + w * 0.3, y - h / 2, x + w / 2, y);
   g.quadraticCurveTo(x + w * 0.3, y + h / 2, x, y + h / 2);
   g.quadraticCurveTo(x - w * 0.3, y + h / 2, x - w / 2, y);
-  g.fillStyle = on ? "#5a3a1e" : "rgba(251,247,238,0.85)";
+  g.fillStyle = on ? C.weld : "rgba(42,23,13,0.82)";
   g.fill();
-  g.strokeStyle = "#5a3a1e";
+  g.strokeStyle = on ? C.weld : C.flax;
   g.lineWidth = 2;
   g.stroke();
 }
 
 /** The last eight picks as ticks either side of the beat: early left, late right. */
 function meter(r: Run, cx: number, y: number, w: number) {
-  g.fillStyle = "rgba(251,247,238,0.85)";
-  g.fillRect(cx - w / 2 - 8, y - 12, w + 16, 24);
-  g.fillStyle = "rgba(90,58,30,0.35)";
+  g.fillStyle = "rgba(42,23,13,0.88)";
+  g.fillRect(cx - w / 2 - 10, y - 11, w + 20, 22);
+  g.fillStyle = "rgba(220,207,174,0.35)";
   g.fillRect(cx - w / 2, y - 1, w, 2);
-  g.fillStyle = "#5a3a1e";
-  g.fillRect(cx - 1, y - 8, 2, 16);
+  g.fillStyle = C.flaxHi;
+  g.fillRect(cx - 1, y - 7, 2, 14);
   r.recent.forEach((off, k) => {
     const x = cx + Math.max(-1, Math.min(1, off / GOOD)) * (w / 2);
     g.globalAlpha = 0.25 + 0.75 * ((k + 1) / r.recent.length);
-    g.fillStyle = Math.abs(off) <= PERFECT ? "#2b1d12" : "#9e2b25";
+    g.fillStyle = Math.abs(off) <= PERFECT ? C.weld : "#e0785f";
     g.fillRect(x - 1.5, y - 6, 3, 12);
   });
   g.globalAlpha = 1;
-  g.font = `600 10px ui-sans-serif, system-ui, sans-serif`;
-  g.fillStyle = "#6e5843";
-  g.textAlign = "right";
-  g.fillText("early", cx - w / 2 - 12, y + 1);
-  g.textAlign = "left";
-  g.fillText("late", cx + w / 2 + 12, y + 1);
-  g.textAlign = "center";
 }
 
 function draw() {
@@ -251,85 +265,81 @@ function draw() {
   const { cell, clothW, x0, fellY, laneW } = layout();
   const speed = (fellY - 24) / LEAD;
   const beat = (t - r.t0) / r.spb;
+  const calm = reducedMotion.matches;
 
-  // The open warp: a shaded shed behind cream threads.
-  const shed = g.createLinearGradient(0, 0, 0, fellY);
-  shed.addColorStop(0, "rgba(201,180,145,0)");
-  shed.addColorStop(0.25, "rgba(201,180,145,0.55)");
-  shed.addColorStop(1, "rgba(176,150,112,0.85)");
-  g.fillStyle = shed;
+  // The open shed: dark between taut warp threads.
+  g.fillStyle = C.walnutDeep;
   g.fillRect(x0, 0, clothW, fellY);
-  g.fillStyle = "rgba(60,40,20,0.06)";
+  g.fillStyle = "rgba(255,240,210,0.035)";
   for (let l = 1; l < 4; l += 2) g.fillRect(x0 + l * laneW, 0, laneW, fellY);
 
-  // Warp threads: a dark edge, then the thread.
+  // Warp threads: a shadow, the thread, a highlight.
   for (let x = 0; x < COLS; x++) {
     const px = x0 + x * cell + cell / 2;
-    g.strokeStyle = "rgba(70,48,26,0.35)";
-    g.lineWidth = Math.max(1.5, cell * 0.42);
+    g.strokeStyle = "rgba(0,0,0,0.5)";
+    g.lineWidth = Math.max(1.5, cell * 0.5);
     g.beginPath(); g.moveTo(px, 0); g.lineTo(px, fellY); g.stroke();
     g.strokeStyle = r.song.warp;
-    g.lineWidth = Math.max(1, cell * 0.26);
+    g.globalAlpha = 0.78;
+    g.lineWidth = Math.max(1, cell * 0.3);
     g.beginPath(); g.moveTo(px, 0); g.lineTo(px, fellY); g.stroke();
+    g.globalAlpha = 1;
   }
 
   // Beat lines that drift down with the music.
-  g.strokeStyle = "rgba(60,40,20,0.12)";
+  g.strokeStyle = "rgba(241,231,207,0.16)";
   g.lineWidth = 1;
   for (let b = Math.ceil(beat); b < beat + LEAD / r.spb + 1; b++) {
     const y = fellY - AIM - (r.t0 + b * r.spb - t) * speed;
     if (y < 0 || y > fellY - AIM) continue;
-    g.globalAlpha = b % BEATS_PER_BAR === 0 ? 1 : 0.45;
+    g.globalAlpha = b % BEATS_PER_BAR === 0 ? 1 : 0.4;
     g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + clothW, y); g.stroke();
   }
   g.globalAlpha = 1;
 
-  // Lane dividers.
-  g.fillStyle = "rgba(90,58,30,0.28)";
+  // Lane dividers: a doubled warp thread.
+  g.fillStyle = "rgba(220,207,174,0.3)";
   for (let l = 1; l < 4; l++) g.fillRect(Math.round(x0 + l * laneW) - 1, 0, 2, fellY);
 
-  // Lane flashes: a hit lights its lane in the weft color, a miss in madder.
+  // Lane flashes: a hit lights its lane in the weft colour, a miss in madder.
   const weftNow = r.song.wefts[r.notes.find((n) => !n.done)?.section ?? r.song.wefts.length - 1];
   for (const f of r.flashes) {
     const age = t - f.at;
     if (age > 0.3) continue;
     const a = 1 - age / 0.3;
     if (f.mark === "miss" || f.mark === "stray") {
-      g.fillStyle = `rgba(158,43,37,${0.16 * a})`;
+      g.fillStyle = `rgba(200,70,50,${0.28 * a})`;
       g.fillRect(x0 + f.lane * laneW, 0, laneW, fellY);
       continue;
     }
-    g.globalAlpha = (f.mark === "perfect" ? 0.3 : 0.16) * a;
+    g.globalAlpha = (f.mark === "perfect" ? 0.45 : 0.22) * a;
     g.fillStyle = weftNow;
     g.fillRect(x0 + f.lane * laneW, 0, laneW, fellY);
     g.globalAlpha = 1;
-    g.fillStyle = `rgba(255,250,236,${(f.mark === "perfect" ? 0.7 : 0.35) * a})`;
-    g.fillRect(x0 + f.lane * laneW, fellY - 60, laneW, 60);
   }
 
   // The beater strikes on every pick and springs back.
-  const calm = reducedMotion.matches;
   const strike = Math.max(0, 1 - (t - r.lastHit) / 0.12);
   const by = fellY - 4 - (calm ? 0 : strike * 7);
   const pulse = Math.max(0, 1 - (((beat % 1) + 1) % 1) * 4);
-  g.fillStyle = "#5a3a1e";
+  g.fillStyle = "#6b4228";
   g.fillRect(x0 - 14, by, clothW + 28, 12);
-  g.fillStyle = `rgba(255,236,200,${0.25 * pulse + 0.35 * strike})`;
+  g.fillStyle = `rgba(255,226,170,${0.2 * pulse + 0.4 * strike})`;
   g.fillRect(x0 - 14, by, clothW + 28, 12);
 
-  // Landing slots: a hollow shuttle per lane, pressed in while held. Shuttles draw over them.
-  const sw = laneW * 0.78, sh = Math.max(10, sw * 0.2);
-  g.font = `600 ${Math.max(11, Math.min(14, laneW * 0.13))}px ui-sans-serif, system-ui, sans-serif`;
+  // Landing slots: a hollow shuttle per lane, filled while held. Shuttles draw over them.
+  const sw = laneW * 0.78, sh = Math.max(10, sw * 0.22);
+  g.font = `700 ${Math.max(12, Math.min(15, laneW * 0.13))}px ${FACE}`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   for (let l = 0; l < 4; l++) {
     const cx = x0 + (l + 0.5) * laneW;
     slot(cx, fellY - AIM, sw, sh, held[l]);
-    g.fillStyle = held[l] ? "#f3ecde" : "#5a3a1e";
-    g.fillText(KEYS[l].toUpperCase(), cx, fellY - AIM);
+    g.fillStyle = held[l] ? C.ink : C.flaxHi;
+    g.fillText(KEYS[l].toUpperCase(), cx, fellY - AIM + 1);
   }
 
-  // Shuttles, aimed at the slots.
+  // Shuttles ride down their warp threads to the slots.
   for (const n of r.notes) {
     if (n.done) continue;
     const dt = n.time - t;
@@ -342,64 +352,64 @@ function draw() {
   // Cloth below the fell: newest pick on top, sliding in from the beater.
   const rows = rowsOf(r);
   const maxRows = Math.ceil((H - fellY) / cell) + 1;
-  const slide = calm ? 0 : Math.max(0, 1 - (t - r.lastHit) / 0.08);
+  const throwing = !calm && r.throws.length > 0 && t - r.throws[r.throws.length - 1].at < THROW;
+  const slide = calm ? 0 : Math.max(0, 1 - (t - r.lastHit - THROW) / 0.08);
   g.save();
   g.beginPath();
   g.rect(x0, fellY + 8, clothW, H - fellY);
   g.clip();
-  drawCloth(g, rows, { x: x0, y: fellY + 8 - slide * cell, cell, warp: r.song.warp, newestFirst: true, max: maxRows });
+  // While the newest shuttle is still crossing, its row is drawn by the throw below instead.
+  const shown = throwing ? rows.slice(0, -1) : rows;
+  drawCloth(g, shown, { x: x0, y: fellY + 8 - (throwing ? 0 : slide * cell), cell, warp: r.song.warp, newestFirst: true, max: maxRows });
   g.restore();
-  const grad = g.createLinearGradient(0, H - 60, 0, H);
-  grad.addColorStop(0, "rgba(243,236,222,0)");
-  grad.addColorStop(1, "rgba(243,236,222,1)");
-  g.fillStyle = grad;
-  g.fillRect(x0 - 2, H - 60, clothW + 4, 60);
 
-  // Marks, on a linen tag so they read over the warp.
-  g.font = `italic 600 ${Math.max(12, Math.min(22, laneW * 0.2))}px "Iowan Old Style", Palatino, Georgia, serif`;
-  for (const f of r.flashes) {
-    const age = t - f.at;
-    if (age > 0.6 || f.mark === "stray") continue;
-    const cx = x0 + (f.lane + 0.5) * laneW, y = fellY - 58 - age * 30;
-    const text = f.mark;
-    const tw = g.measureText(text).width + 14;
-    g.globalAlpha = 1 - age / 0.6;
-    g.fillStyle = "rgba(251,247,238,0.92)";
-    g.fillRect(cx - tw / 2, y - 13, tw, 26);
-    g.fillStyle = f.mark === "perfect" ? "#2b1d12" : f.mark === "miss" ? "#9e2b25" : "#6b4a2a";
-    g.fillText(text, cx, y + 1);
+  // The signature move: each hit throws the shuttle across the warp and lays a weft row.
+  if (throwing) {
+    const th = r.throws[r.throws.length - 1];
+    const p = Math.min(1, (t - th.at) / THROW);
+    const e = 1 - Math.pow(1 - p, 3);
+    const left = x0 - 20, right = x0 + clothW + 20;
+    const sx = th.dir > 0 ? left + (right - left) * e : right - (right - left) * e;
+    const y = fellY + 8 + cell / 2;
+    g.fillStyle = th.weft;
+    const a = th.dir > 0 ? x0 : sx, b = th.dir > 0 ? sx : x0 + clothW;
+    g.fillRect(Math.max(x0, Math.min(a, b)), y - cell * 0.35, Math.max(0, Math.min(x0 + clothW, Math.max(a, b)) - Math.max(x0, Math.min(a, b))), cell * 0.7);
+    shuttle(sx, y, Math.min(110, laneW * 0.7), th.weft, 1);
   }
-  g.globalAlpha = 1;
+
+  // Fade the bottom of the cloth into the dimmed warp.
+  g.save();
+  g.globalCompositeOperation = "destination-out";
+  const grad = g.createLinearGradient(0, H - 70, 0, H);
+  grad.addColorStop(0, "rgba(0,0,0,0)");
+  grad.addColorStop(1, "rgba(0,0,0,1)");
+  g.fillStyle = grad;
+  g.fillRect(x0 - 2, H - 70, clothW + 4, 70);
+  g.restore();
 
   if (r.joined && t - r.joined.at < 1.4) {
     g.globalAlpha = Math.min(1, 1.4 - (t - r.joined.at));
-    g.font = `italic 600 ${Math.max(16, Math.min(24, laneW * 0.2))}px "Iowan Old Style", Palatino, Georgia, serif`;
-    const jw = g.measureText(r.joined.text).width + 24;
-    g.fillStyle = "rgba(90,58,30,0.92)";
-    g.fillRect(x0 + clothW / 2 - jw / 2, fellY * 0.3 - 18, jw, 36);
-    g.fillStyle = "#fbf7ee";
-    g.fillText(r.joined.text, x0 + clothW / 2, fellY * 0.3 + 1);
+    g.font = `800 ${Math.max(16, Math.min(22, laneW * 0.18))}px ${FACE}`;
+    const jw = g.measureText(r.joined.text).width + 28;
+    g.fillStyle = C.weld;
+    g.fillRect(x0 + clothW / 2 - jw / 2, fellY * 0.32 - 18, jw, 36);
+    g.fillStyle = C.ink;
+    g.fillText(r.joined.text, x0 + clothW / 2, fellY * 0.32 + 1);
     g.globalAlpha = 1;
   }
 
-  // Streak and timing meter at the top of the warp.
-  meter(r, x0 + clothW / 2, 26, Math.min(200, clothW * 0.5));
-  const streakText = r.streak >= 4 ? `${r.streak} in a row` : "";
+  // Timing meter at the top of the warp; the run count sits in the HUD.
+  meter(r, x0 + clothW / 2, 24, Math.min(180, clothW * 0.45));
+  const streakText = r.streak >= 4 ? `${r.streak}` : "";
   if (hudStreak.textContent !== streakText) hudStreak.textContent = streakText;
-
 
   // Count-in.
   if (beat < 0 && beat > -BEATS_PER_BAR) {
-    g.font = `600 64px "Iowan Old Style", Palatino, Georgia, serif`;
-    g.fillStyle = "rgba(43,29,18,0.8)";
+    g.font = `900 88px ${FACE}`;
+    g.fillStyle = "rgba(0,0,0,0.45)";
+    g.fillText(String(Math.ceil(-beat)), W / 2 + 3, fellY * 0.45 + 4);
+    g.fillStyle = C.flaxHi;
     g.fillText(String(Math.ceil(-beat)), W / 2, fellY * 0.45);
-    const hint = matchMedia("(pointer: coarse)").matches ? "Tap each lane as its shuttle meets the slot" : "Press D F J K as each shuttle meets its slot";
-    g.font = `600 ${Math.max(13, Math.min(17, laneW * 0.15))}px ui-sans-serif, system-ui, sans-serif`;
-    const hw = g.measureText(hint).width + 20;
-    g.fillStyle = "rgba(251,247,238,0.92)";
-    g.fillRect(W / 2 - hw / 2, fellY * 0.45 + 40, hw, 30);
-    g.fillStyle = "#2b1d12";
-    g.fillText(hint, W / 2, fellY * 0.45 + 56);
   }
 
   drawBolt(r, rows);
@@ -414,7 +424,7 @@ function drawBolt(r: Run, rows: Row[]) {
   const cell = Math.max(2, Math.floor(bw / COLS));
   const fit = Math.floor((bh - 2) / cell);
   const x = Math.round((bw - cell * COLS) / 2);
-  bg.strokeStyle = "rgba(90,58,30,0.25)";
+  bg.strokeStyle = "rgba(220,207,174,0.3)";
   bg.setLineDash([3, 3]);
   bg.strokeRect(x - 0.5, 0.5, cell * COLS + 1, Math.min(r.notes.length, fit) * cell);
   bg.setLineDash([]);
@@ -509,10 +519,10 @@ async function start(song: Song) {
     recent: [],
     lastHit: -9,
     joined: null,
+    throws: [],
   };
   if (useAudioClock) audioSynced = true;
   $("hud-title").textContent = song.title;
-  $("hud-meta").textContent = `${song.bpm} bpm · ${notes.length} picks`;
   show("play");
   resize();
   canvas.focus({ preventScroll: true });
@@ -552,6 +562,8 @@ function hit(lane: number, eventStamp?: number) {
   // The band opens up as your run grows, and drops back to bare on a miss.
   if (r.streak % 4 === 0) synth?.warmth(r.bus, r.streak / 24);
   r.lastHit = vnow();
+  r.throws.push({ at: vnow(), dir: -(r.throws[r.throws.length - 1]?.dir ?? -1), weft: r.song.wefts[n.section] });
+  if (r.throws.length > 8) r.throws.splice(0, r.throws.length - 8);
   r.recent.push(offset);
   if (r.recent.length > 8) r.recent.shift();
   synth?.pluck(n.midi, synth.ctx.currentTime, mark === "perfect");
@@ -632,11 +644,11 @@ function finish(r: Run) {
     store.set(`loom:cloth:${r.song.id}`, r.notes.map((n) => `${n.lane}${MARK_CODE[(n.pick ?? { mark: "miss" as Mark }).mark]}`).join(""));
   }
 
-  $("res-song").textContent = `${r.song.title} · ${r.song.bpm} bpm`;
+  $("res-song").textContent = r.song.title;
   $("res-grade").textContent = t.grade;
   $("res-note").textContent = GRADE_NOTES[t.grade];
   $("res-score").textContent = String(t.score);
-  $("res-best").textContent = isBest && prev ? "New best" : prev ? `Best ${prev.score}` : "First bolt";
+  $("res-best").textContent = isBest && prev ? "new best" : prev ? `best ${prev.score}` : "";
   $("res-perfect").textContent = String(t.perfect);
   $("res-good").textContent = String(t.good);
   $("res-miss").textContent = String(t.miss);
@@ -651,7 +663,7 @@ function finish(r: Run) {
   const cx = cv.getContext("2d")!;
   drawCloth(cx, rows, { x: 0, y: 0, cell, warp: r.song.warp });
   lastBolt = { song: r.song, rows, grade: t.grade, score: t.score, notes: r.notes };
-  $("res-hear").textContent = "Hear your cloth";
+  setHear("idle");
 
   show("result");
   $("res-grade").focus({ preventScroll: true });
@@ -680,6 +692,13 @@ let replayToken = 0;
 
 let autoHear = 0;
 
+function setHear(state: "idle" | "on" | "blocked") {
+  const btn = $("res-hear");
+  btn.classList.toggle("on", state === "on");
+  $("res-hear-label").textContent = state === "on" ? "Stop" : state === "blocked" ? "Sound blocked" : "Hear it";
+  btn.setAttribute("aria-label", state === "on" ? "Stop playback" : "Hear the melody you wove");
+}
+
 function stopReplay() {
   clearTimeout(autoHear);
   replayToken++;
@@ -688,7 +707,7 @@ function stopReplay() {
   synth?.closeBus(replay.bus);
   replay = null;
   $("playhead").hidden = true;
-  $("res-hear").textContent = "Hear your cloth";
+  setHear("idle");
 }
 
 /** Plays back the melody you wove over the band: slips off-time, gaps silent. */
@@ -701,7 +720,7 @@ async function hearCloth() {
   try { await Promise.race([synth.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* audio blocked */ }
   // A second click, Esc, R or a new song while waiting cancels this one.
   if (token !== replayToken || document.body.dataset.screen !== "result") return;
-  if (synth.ctx.state !== "running" && !bot) { $("res-hear").textContent = "Sound is blocked"; return; }
+  if (synth.ctx.state !== "running" && !bot) { setHear("blocked"); return; }
   const { song, notes } = lastBolt;
   const spb = secondsPerBeat(song);
   const bus = synth.openBus();
@@ -723,7 +742,7 @@ async function hearCloth() {
     synth.pluck(n.midi, Math.max(base, base + n.beat * spb + n.pick.offset), n.pick.mark === "perfect");
   }
   replay = { bus, raf: 0, base, spb, end: base + total * spb + 2.8 };
-  $("res-hear").textContent = "Stop";
+  setHear("on");
   const head = $("playhead");
   const wrap = $("res-cloth-wrap");
   const cv = $<HTMLCanvasElement>("res-cloth");
@@ -752,22 +771,22 @@ function saveCloth() {
   const { song, rows, grade, score } = lastBolt;
   const cell = 10, pad = 40, label = 120;
   const date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-  const caption = `${grade} · ${score} · ${song.bpm} bpm · woven ${date} on Loom`;
+  const caption = `${grade}, ${score}. Woven ${date} on Loom`;
   const cv = document.createElement("canvas");
   const probe = cv.getContext("2d")!;
-  probe.font = `16px ui-sans-serif, system-ui, sans-serif`;
+  probe.font = `500 16px ${FACE}`;
   cv.width = Math.ceil(Math.max(COLS * cell, probe.measureText(caption).width) + pad * 2);
   cv.height = rows.length * cell + pad * 2 + label;
   const c = cv.getContext("2d")!;
-  c.fillStyle = "#f3ecde";
+  c.fillStyle = C.walnutDeep;
   c.fillRect(0, 0, cv.width, cv.height);
   drawCloth(c, rows, { x: Math.round((cv.width - COLS * cell) / 2), y: pad, cell, warp: song.warp });
   const ly = pad + rows.length * cell + 30;
-  c.fillStyle = "#2b1d12";
-  c.font = `600 30px "Iowan Old Style", Palatino, Georgia, serif`;
+  c.fillStyle = C.flaxHi;
+  c.font = `800 30px ${FACE}`;
   c.fillText(`${song.title}`, pad, ly + 28);
-  c.font = `16px ui-sans-serif, system-ui, sans-serif`;
-  c.fillStyle = "#5a3a1e";
+  c.font = `500 16px ${FACE}`;
+  c.fillStyle = C.flax;
   c.fillText(caption, pad, ly + 58);
   cv.toBlob((blob) => {
     if (!blob) return;
@@ -789,7 +808,7 @@ function toMenu() {
   run = null;
   renderMenu();
   show("menu");
-  (document.querySelector(".song") as HTMLElement | null)?.focus({ preventScroll: true });
+  (document.querySelector(".bolt-band") as HTMLElement | null)?.focus({ preventScroll: true });
 }
 
 // ---------- input ----------
@@ -797,6 +816,7 @@ function toMenu() {
 window.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
+  if (help.open) return;
   if (document.body.dataset.screen === "play") {
     const lane = CODES.indexOf(e.code);
     if (lane >= 0) { e.preventDefault(); held[lane] = true; if (!e.repeat) hit(lane, e.timeStamp); return; }
@@ -844,6 +864,11 @@ $("res-menu").addEventListener("click", toMenu);
 $("res-save").addEventListener("click", saveCloth);
 $("res-hear").addEventListener("click", () => { void hearCloth(); });
 
+const help = $<HTMLDialogElement>("help");
+$("help-open").addEventListener("click", () => help.showModal());
+$("help-close").addEventListener("click", () => help.close());
+help.addEventListener("click", (e) => { if (e.target === help) help.close(); });
+
 const calib = $<HTMLInputElement>("calib");
 const calibOut = $("calib-out");
 function showCalib() {
@@ -864,6 +889,8 @@ if (params.has("cover")) renderCover();
 else {
   renderMenu();
   show("menu");
+  // Repaint once the face arrives, so canvas text uses it.
+  document.fonts?.load(`800 20px ${FACE}`).then(() => { if (document.body.dataset.screen === "menu") paintBands(); }, () => {});
 }
 
 const auto = params.get("auto");

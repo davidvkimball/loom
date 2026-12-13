@@ -54,7 +54,7 @@ export const SONGS: Song[] = [
     root: 57,
     chords: [I, vi, IV, V],
     warp: "#ece2cc",
-    wefts: ["#6f7f4f", "#b07f35", "#4f6382"],
+    wefts: ["#6f7f4f", "#c48f2c", "#8f3526"],
     level: "gentle",
     bars: [
       "1.2.3.3.", "2.1.2...", "3.4.3.2.", "1.2.1...",
@@ -66,14 +66,14 @@ export const SONGS: Song[] = [
     ],
   },
   {
-    id: "indigo",
-    title: "Indigo",
+    id: "cochineal",
+    title: "Cochineal",
     blurb: "Eighth notes that climb and fall like a diamond twill.",
     bpm: 100,
     root: 50,
     chords: [vi, IV, I, V],
     warp: "#efe7d6",
-    wefts: ["#1f3a68", "#4372a8", "#16263f"],
+    wefts: ["#b02e55", "#d4697e", "#6a1530"],
     level: "steady",
     bars: [
       ...rep(["1.2.3.4.", "3.2.1.2."], 2),

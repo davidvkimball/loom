@@ -16,7 +16,9 @@
     "astro": "^7.5.0"
   },
   "devDependencies": {
+    "@fontsource-variable/anybody": "^5.3.1",
     "@types/node": "^26.6.11",
+    "lucide-static": "^1.90.0",
     "typescript": "^7.0.2"
   }
 }

@@ -6,8 +6,9 @@
 
 Loom is a rhythm game you play in the browser. Every note you play throws a shuttle across a loom. Play the melody on the beat and it weaves a cloth: the lane you play is the treadle, so a melody that climbs and falls weaves diamonds. Rush a note and the thread slips a step. Miss one and the cloth keeps the gap, and the song plays on without that note. When the song ends, the cloth is yours: save it as a picture.
 
-- Four songs ("bolts"): **Linen** (84 bpm, quarter notes), **Indigo** (100 bpm, eighth notes), **Madder** (116 bpm, off-beat picks) and **Walnut** (126 bpm, runs of eighths).
-- Keys **D F J K**, or tap a lane on a phone or tablet.
+- Four songs ("bolts"): **Linen** (84 bpm, quarter notes), **Cochineal** (100 bpm, eighth notes), **Madder** (116 bpm, off-beat picks) and **Walnut** (126 bpm, runs of eighths).
+- Keys **D F J K**, or tap a lane on a phone or tablet. The help button holds the rules and the timing offset.
+- The look is the loom itself: the screen is a warp of naturally dyed threads (madder, weld, walnut, cochineal and flax), each song is a band woven across it, and every hit throws a shuttle across the warp to lay its row. Type is Anybody (OFL), self-hosted; icons are Lucide.
 - Every sound is synthesized live with Web Audio: plucked melody, reed-organ chords, a beater thump for the kick and a brushed shuttle for the shaker. No audio files.
 - Timing follows the music you actually hear (the audio clock's output timestamp), with an offset slider for Bluetooth headphones.
 - The band answers your playing: at 8 in a row the bass starts answering on the off-beats and the shuttle gets louder; at 16 a quiet harmony note joins every pick and the beater adds a pickup; the chords brighten as the run grows. A miss snaps a thread and drops the band back to bare.
@@ -46,7 +47,7 @@ pnpm test       # unit tests, type check and production build
 
 ```sh
 pnpm build
-node scripts/browser-check.ts perfect indigo shot.png 1440 900   # the test bot plays the whole song
+node scripts/browser-check.ts perfect cochineal shot.png 1440 900   # the test bot plays the whole song
 node scripts/browser-check.ts sloppy madder shot.png 390 844      # a sloppy bot, on a phone-sized window
 node scripts/browser-check.ts menu x menu.png 1440 900
 node scripts/browser-check.ts cover x docs/cover.png 1500 1000   # regenerate the cover

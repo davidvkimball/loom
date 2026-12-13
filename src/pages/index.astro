@@ -1,4 +1,5 @@
 ---
+import { icon } from "../lib/icons.ts";
 const title = "Loom: play the melody, weave the cloth";
 const description = "A rhythm game where every note you play throws a shuttle. Play the song on the beat and the melody weaves a cloth you keep.";
 ---
@@ -9,8 +10,19 @@ const description = "A rhythm game where every note you play throws a shuttle. P
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#f3ecde" />
+    <meta name="theme-color" content="#3a2214" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin />
+    <style is:inline>
+      /* Inline so the relative URL resolves against the page, wherever the game is hosted. */
+      @font-face {
+        font-family: "Anybody";
+        src: url("./fonts/anybody.woff2") format("woff2");
+        font-weight: 100 900;
+        font-stretch: 50% 150%;
+        font-display: swap;
+      }
+    </style>
     <meta property="og:title" content="Loom" />
     <meta property="og:description" content={description} />
     <meta property="og:image" content="/social.png" />
@@ -18,49 +30,26 @@ const description = "A rhythm game where every note you play throws a shuttle. P
   </head>
   <body data-screen="menu">
     <section id="menu" class="menu" aria-labelledby="brand">
-      <div class="intro">
-        <p class="eyebrow">A rhythm game in four bolts</p>
-        <h1 id="brand">Loom</h1>
-        <p class="lede">Every note you play throws a shuttle. Play the melody on the beat and it weaves a cloth: climb the lanes and the pattern climbs with you, rush a note and the thread slips, miss one and the cloth keeps the gap.</p>
-        <ol class="how">
-          <li><span class="keys"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd></span> or tap a lane as each shuttle meets its slot on the beater.</li>
-          <li>Perfect picks lie flat. Early or late picks shift the twill one thread.</li>
-          <li>At the end, hear your cloth played back, gaps and all, and save it as a picture.</li>
-        </ol>
-        <p class="phones">Headphones help. Every sound is made live in your browser.</p>
-      </div>
-      <div class="pick">
-        <h2 class="list-head">Choose a bolt</h2>
-        <ul id="songs" class="songs"></ul>
-        <div class="calib">
-          <label for="calib">Timing offset <span id="calib-out" class="calib-out">0 ms</span></label>
-          <input id="calib" type="range" min="-120" max="120" step="5" value="0" aria-describedby="calib-help" />
-          <p id="calib-help" class="calib-help">Most browsers already correct for headphone delay. If your picks still read late, move this right; if early, move it left.</p>
+      <header class="band head">
+        <div class="head-row">
+          <h1 id="brand">loom</h1>
+          <button id="help-open" class="icon-btn" type="button" aria-label="How to play" set:html={icon("help")} />
         </div>
-      </div>
+        <p class="tag">Play the melody. Weave the cloth.</p>
+        <p class="keys" aria-label="Keys D, F, J and K, or tap a lane"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd></p>
+      </header>
+      <ul id="songs" class="songs" aria-label="Songs"></ul>
     </section>
 
     <section id="play" class="play" hidden aria-label="Weaving">
-      <header class="hud">
-        <div>
-          <p id="hud-title" class="hud-title">Linen</p>
-          <p id="hud-meta" class="hud-meta"></p>
-        </div>
-        <div class="hud-right">
-          <p id="hud-streak" class="hud-streak" aria-hidden="true"></p>
-          <button id="quit" class="ghost" type="button">Leave <kbd>Esc</kbd></button>
-        </div>
+      <header class="band hud">
+        <button id="quit" class="icon-btn" type="button" aria-label="Leave (Esc)" set:html={icon("back")} />
+        <p id="hud-title" class="hud-title">Linen</p>
+        <p id="hud-streak" class="hud-streak" aria-hidden="true"></p>
       </header>
-      <aside class="side side-left" aria-hidden="true">
-        <p class="side-head">The draft</p>
-        <p>Four shafts, threaded 1 2 3 4 3 2. Each lane lifts two of them, so the lane you play decides where the color shows.</p>
-        <p>Walk the lanes up and down and you get diamonds. Stay on one lane and you get a straight stripe.</p>
-        <p class="side-keys"><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd></p>
-      </aside>
       <canvas id="loom" class="loom" tabindex="0" aria-label="Loom. Press D, F, J or K, or tap a lane, as each shuttle reaches the beater."></canvas>
-      <aside class="side side-right">
-        <p class="side-head">The bolt so far</p>
-        <canvas id="bolt" class="bolt" role="img" aria-label="The cloth woven so far"></canvas>
+      <aside class="side" aria-hidden="true">
+        <canvas id="bolt" class="bolt"></canvas>
       </aside>
     </section>
 
@@ -69,192 +58,250 @@ const description = "A rhythm game where every note you play throws a shuttle. P
         <div id="playhead" class="playhead" hidden></div>
         <canvas id="res-cloth" class="res-cloth" role="img" aria-label="Your finished cloth"></canvas>
       </div>
-      <div class="res-card" aria-live="polite">
-        <p id="res-song" class="eyebrow"></p>
+      <div class="band res-card" aria-live="polite">
+        <p id="res-song" class="res-song"></p>
         <h2 id="res-grade" class="res-grade" tabindex="-1">Fine</h2>
         <p id="res-note" class="res-note"></p>
         <p class="res-score"><span id="res-score">0</span><span id="res-best" class="res-best"></span></p>
         <dl class="res-stats">
-          <div><dt>Perfect</dt><dd id="res-perfect">0</dd></div>
-          <div><dt>Early or late</dt><dd id="res-good">0</dd></div>
-          <div><dt>Gaps</dt><dd id="res-miss">0</dd></div>
-          <div><dt>Longest run</dt><dd id="res-run">0</dd></div>
+          <div><dt>true</dt><dd id="res-perfect">0</dd></div>
+          <div><dt>slipped</dt><dd id="res-good">0</dd></div>
+          <div><dt>gaps</dt><dd id="res-miss">0</dd></div>
+          <div><dt>best run</dt><dd id="res-run">0</dd></div>
         </dl>
         <p id="res-timing" class="res-timing"></p>
         <div class="res-actions">
-          <button id="res-hear" class="primary" type="button">Hear your cloth</button>
-          <button id="res-save" class="ghost" type="button">Save the cloth</button>
-          <button id="res-again" class="ghost" type="button">Weave again <kbd>R</kbd></button>
-          <button id="res-menu" class="ghost" type="button">All bolts <kbd>Esc</kbd></button>
+          <button id="res-hear" class="btn primary" type="button"><span class="ic-hear" set:html={icon("hear")} /><span class="ic-stop" set:html={icon("stop")} /><span id="res-hear-label">Hear it</span></button>
+          <button id="res-save" class="btn" type="button" aria-label="Save the cloth as a picture"><Fragment set:html={icon("save")} /><span>Save</span></button>
+          <button id="res-again" class="btn" type="button" aria-label="Weave again (R)"><Fragment set:html={icon("again")} /><span>Again</span></button>
+          <button id="res-menu" class="btn" type="button" aria-label="All songs (Esc)"><Fragment set:html={icon("back")} /><span>Songs</span></button>
         </div>
       </div>
     </section>
+
+    <dialog id="help" class="band help" aria-labelledby="help-title">
+      <div class="help-top">
+        <h2 id="help-title">How to weave</h2>
+        <button id="help-close" class="icon-btn" type="button" aria-label="Close" set:html={icon("x")} />
+      </div>
+      <ul class="help-list">
+        <li>Press <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd>, or tap a lane, as each shuttle meets its slot.</li>
+        <li>On the beat, the row lies true. Early or late, it slips a thread. Miss, and the cloth keeps the gap.</li>
+        <li>The lane is the treadle: walk the lanes up and down and you weave diamonds.</li>
+        <li>Eight in a row and the band joins. Sixteen and a harmony joins.</li>
+        <li>When the song ends, hear the melody you wove, then save the cloth.</li>
+      </ul>
+      <div class="calib">
+        <label for="calib">Timing offset <span id="calib-out" class="calib-out">0 ms</span></label>
+        <input id="calib" type="range" min="-120" max="120" step="5" value="0" aria-describedby="calib-help" />
+        <p id="calib-help" class="calib-help">Picks reading late? Move it right. Early? Left.</p>
+      </div>
+      <p class="phones"><Fragment set:html={icon("headphones")} /> Headphones help. Every sound is made live in your browser.</p>
+    </dialog>
 
     <script src="../scripts/game.ts"></script>
   </body>
 </html>
 
+
+
 <style is:global>
   :root {
-    --linen: #f3ecde;
-    --linen-2: #e9dfca;
-    --ink: #2b1d12;
-    --walnut: #5a3a1e;
-    --muted: #6e5843;
-    --madder: #9e2b25;
-    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    color-scheme: light;
+    /* Naturally dyed warp yarn. */
+    --madder: #a33a2b;
+    --madder-deep: #6e2219;
+    --weld: #d4a32c;
+    --walnut: #4a2c1a;
+    --walnut-deep: #2a170d;
+    --cochineal: #b4365e;
+    --flax: #dccfae;
+    --flax-hi: #f1e7cf;
+    --ink: #24140b;
+    --face: "Anybody", ui-sans-serif, sans-serif;
+    /* Type on a 1.333 ratio from 16px. */
+    --t-0: 0.75rem;
+    --t-1: 1rem;
+    --t-2: 1.333rem;
+    --t-3: 1.777rem;
+    --t-4: 2.369rem;
+    --t-5: 3.157rem;
+    --t-6: 4.209rem;
+    --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem; --space-6: 1.5rem; --space-8: 2rem; --space-12: 3rem;
+    --gutter: clamp(1rem, 4vw, 3rem);
+    --radius: 3px;
+    --out: cubic-bezier(0.16, 1, 0.3, 1);
+    --warp-threads: repeating-linear-gradient(90deg, rgb(20 8 2 / 0.42) 0 1px, transparent 1px 2px, rgb(255 246 225 / 0.16) 2px 3px, transparent 3px 5px, rgb(20 8 2 / 0.3) 5px 6px);
+    --warp-stripes: repeating-linear-gradient(90deg,
+      var(--madder) 0 66px, var(--weld) 66px 78px, var(--madder) 78px 102px,
+      var(--walnut) 102px 156px, var(--flax) 156px 174px, var(--cochineal) 174px 228px,
+      var(--flax) 228px 240px, var(--walnut) 240px 270px, var(--weld) 270px 306px, var(--walnut) 306px 318px);
+    --weft-lines: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px, rgb(255 240 210 / 0.05) 3px 4px);
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    background-color: var(--linen);
-    background-image:
-      repeating-linear-gradient(0deg, rgba(90,58,30,0.035) 0 1px, transparent 1px 3px),
-      repeating-linear-gradient(90deg, rgba(90,58,30,0.03) 0 1px, transparent 1px 4px);
-    color: var(--ink);
-    font: 16px/1.5 var(--sans);
+    background: var(--warp-threads), var(--warp-stripes);
+    background-color: var(--walnut);
+    color: var(--flax-hi);
+    font: 400 var(--t-1)/1.5 var(--face);
+    font-stretch: 100%;
     -webkit-font-smoothing: antialiased;
   }
   [hidden] { display: none !important; }
-  h1, h2 { font-family: var(--serif); font-weight: 600; margin: 0; }
-  p { margin: 0; }
+  h1, h2, p { margin: 0; }
+  .icon { width: 22px; height: 22px; flex: none; }
   kbd {
-    display: inline-block;
-    min-width: 1.7em;
-    padding: 0.05em 0.4em;
-    border: 1.5px solid var(--walnut);
-    border-radius: 4px;
-    background: #fbf7ee;
-    font: 600 0.85em/1.4 var(--sans);
-    text-align: center;
-    color: var(--ink);
+    display: inline-grid; place-items: center;
+    min-width: 2em; padding: 0.1em 0.45em;
+    border: 1.5px solid var(--flax); border-radius: var(--radius);
+    background: var(--walnut-deep); color: var(--flax-hi);
+    font: 700 0.9em/1.3 var(--face); font-stretch: 125%;
   }
   button { font: inherit; color: inherit; cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--madder); outline-offset: 3px; }
-  .eyebrow { font: 600 0.78rem/1.2 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-  .primary, .ghost {
-    display: inline-flex; align-items: center; gap: 0.5em;
-    min-height: 44px; padding: 0.55em 1.1em;
-    border-radius: 6px; border: 2px solid var(--walnut);
-    transition: background-color 0.15s, color 0.15s;
-  }
-  .primary { background: var(--walnut); color: #fbf7ee; }
-  .primary:hover { background: var(--ink); }
-  .ghost { background: transparent; }
-  .ghost:hover { background: rgba(90,58,30,0.08); }
+  :focus-visible { outline: 3px solid var(--weld); outline-offset: 3px; }
 
-  /* Menu */
-  .menu {
-    min-height: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
-    padding: clamp(1.25rem, 4vw, 4rem);
-    max-width: 1280px;
-    margin: 0 auto;
-    align-content: center;
+  /* A woven band: tight walnut weft across the warp. */
+  .band {
+    background: var(--weft-lines), var(--walnut-deep);
+    box-shadow: 0 6px 0 -3px rgb(0 0 0 / 0.35), 0 -6px 0 -3px rgb(0 0 0 / 0.35);
   }
+  .icon-btn {
+    display: inline-grid; place-items: center;
+    width: 44px; height: 44px; padding: 0;
+    border: 1.5px solid rgb(220 207 174 / 0.4); border-radius: var(--radius);
+    background: transparent; color: var(--flax-hi);
+    transition: background-color 160ms var(--out), border-color 160ms var(--out);
+  }
+  .icon-btn:hover { border-color: var(--weld); background: rgb(212 163 44 / 0.14); }
+  .btn {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    min-height: 44px; padding: 0 var(--space-4);
+    border: 1.5px solid rgb(220 207 174 / 0.45); border-radius: var(--radius);
+    background: transparent; color: var(--flax-hi);
+    font-weight: 600; font-stretch: 110%;
+    transition: background-color 160ms var(--out), border-color 160ms var(--out), color 160ms var(--out);
+  }
+  .btn:hover { border-color: var(--weld); background: rgb(212 163 44 / 0.14); }
+  .btn.primary { background: var(--weld); border-color: var(--weld); color: var(--ink); }
+  .btn.primary:hover { background: var(--flax-hi); border-color: var(--flax-hi); }
+  .btn:active, .icon-btn:active { background: rgb(212 163 44 / 0.3); }
+
+  /* Menu: a warp with the title and four songs woven across it. */
+  .menu { min-height: 100%; display: flex; flex-direction: column; gap: var(--space-8); padding-bottom: max(var(--space-8), env(safe-area-inset-bottom)); }
+  .head { padding: calc(var(--space-6) + env(safe-area-inset-top)) var(--gutter) var(--space-6); display: grid; gap: var(--space-3); }
+  .head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+  h1 { font: 900 var(--t-6)/0.82 var(--face); font-stretch: 150%; letter-spacing: -0.02em; color: var(--flax-hi); }
+  .tag { font-size: var(--t-2); font-stretch: 112%; font-weight: 500; color: var(--flax); }
+  .keys { display: flex; gap: var(--space-2); }
+  .songs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
+  .bolt-band {
+    position: relative; display: block; width: 100%; height: 112px; padding: 0;
+    border: 0; border-radius: 0; background: var(--walnut-deep);
+    box-shadow: 0 6px 0 -3px rgb(0 0 0 / 0.35), 0 -6px 0 -3px rgb(0 0 0 / 0.35);
+    overflow: hidden; text-align: left;
+  }
+  .bolt-band canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  .bolt-tag {
+    position: absolute; left: var(--gutter); top: 50%; translate: 0 -50%;
+    display: grid; gap: 2px; padding: var(--space-2) var(--space-4);
+    background: var(--walnut-deep); color: var(--flax-hi); border-radius: var(--radius);
+    transition: background-color 160ms var(--out), color 160ms var(--out);
+  }
+  .bolt-band:hover .bolt-tag, .bolt-band:focus-visible .bolt-tag { background: var(--weld); color: var(--ink); }
+  .bolt-band:focus-visible { outline-offset: -3px; }
+  .song-title { font: 800 var(--t-3)/1 var(--face); font-stretch: 140%; }
+  .song-meta { font-size: var(--t-0); font-stretch: 90%; font-weight: 600; opacity: 0.85; font-variant-numeric: tabular-nums; }
+  .song-best { font-size: var(--t-0); font-weight: 700; font-stretch: 90%; }
   @media (min-width: 960px) {
-    .menu { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 4rem; align-items: center; }
+    .menu { gap: var(--space-12); justify-content: center; }
+    .head { padding: var(--space-8) var(--gutter); grid-template-columns: 1fr auto; align-items: end; column-gap: var(--space-8); }
+    .head-row { grid-column: 1 / -1; }
+    h1 { font-size: calc(var(--t-6) * 1.777); }
+    .tag { font-size: var(--t-3); }
+    .songs { gap: var(--space-8); }
+    .bolt-band { height: 124px; }
   }
-  h1 { font-size: clamp(4rem, 11vw, 8.5rem); line-height: 0.9; letter-spacing: -0.02em; margin: 1rem 0 1.25rem; }
-  .lede { font: 1.15rem/1.6 var(--serif); max-width: 34em; }
-  .how { margin: 1.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.7rem; max-width: 34em; }
-  .how li { padding-left: 1.4rem; position: relative; color: var(--ink); }
-  .how li::before { content: ""; position: absolute; left: 0; top: 0.7em; width: 0.8rem; height: 3px; background: var(--madder); }
-  .keys { display: inline-flex; gap: 0.25rem; margin-right: 0.25rem; }
-  .phones { margin-top: 1.25rem; color: var(--muted); font-size: 0.92rem; }
-  .list-head { font-size: 1.35rem; margin-bottom: 1rem; }
-  .songs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.85rem; }
-  .song {
-    width: 100%;
-    display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 1.1rem; align-items: center;
-    text-align: left; padding: 0.85rem; border-radius: 8px;
-    background: #fbf7ee; border: 1.5px solid rgba(90,58,30,0.25);
-    box-shadow: 0 1px 0 rgba(90,58,30,0.12);
-    transition: border-color 0.15s, background-color 0.15s;
-  }
-  .song:hover { border-color: var(--walnut); background: #fffaf0; }
-  @media (min-width: 520px) { .song { grid-template-columns: 120px minmax(0, 1fr); } }
-  .swatch { width: 100%; height: auto; aspect-ratio: 168 / 120; border-radius: 3px; display: block; box-shadow: 0 2px 6px rgba(43,29,18,0.2); }
-  @media (min-width: 1200px) {
-    .songs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .song { grid-template-columns: 1fr; align-items: start; align-content: start; height: 100%; gap: 0.75rem; }
-    .swatch { aspect-ratio: auto; height: 84px; object-fit: cover; object-position: top; }
-  }
-  .song-text { display: grid; gap: 0.15rem; }
-  .song-num { font: 600 0.72rem/1.2 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-  .song-title { font: 600 1.6rem/1.1 var(--serif); }
-  .song-blurb { color: var(--ink); font-size: 0.95rem; }
-  .song-meta, .song-best { color: var(--muted); font-size: 0.85rem; }
-  .song-best { color: var(--walnut); font-weight: 600; }
-  .calib { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(90,58,30,0.2); display: grid; gap: 0.4rem; }
-  .calib label { font-weight: 600; display: flex; justify-content: space-between; }
-  .calib-out { font-variant-numeric: tabular-nums; color: var(--walnut); }
-  .calib input { width: 100%; accent-color: var(--walnut); }
-  .calib-help { color: var(--muted); font-size: 0.85rem; }
 
   /* Play */
-  .play {
-    height: 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "hud" "loom";
-  }
-  .hud {
-    grid-area: hud;
-    display: flex; justify-content: space-between; align-items: center; gap: 1rem;
-    padding: 0.75rem clamp(1rem, 3vw, 2rem);
-    border-bottom: 1px solid rgba(90,58,30,0.18);
-  }
-  .hud-title { font: 600 1.4rem/1.1 var(--serif); }
-  .hud-meta { color: var(--muted); font-size: 0.85rem; }
-  .hud-right { display: flex; align-items: center; gap: 1.25rem; }
-  @media (max-width: 520px) { .hud-right { gap: 0.6rem; } .hud-streak { min-width: 0; font-size: 1.05rem; } }
-  .hud-streak { font: 600 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; color: var(--ink); min-width: 7.5em; text-align: right; }
-  .loom { grid-area: loom; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  .play { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+  .play::before { content: ""; position: fixed; inset: 0; background: rgb(26 12 5 / 0.55); pointer-events: none; z-index: -1; }
+  .hud { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--gutter) var(--space-2); position: relative; z-index: 1; }
+  .hud-title { font: 800 var(--t-2)/1 var(--face); font-stretch: 140%; }
+  .hud-streak { font: 800 var(--t-2)/1 var(--face); font-stretch: 80%; color: var(--weld); font-variant-numeric: tabular-nums; }
+  .loom { grid-row: 2; grid-column: 1; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
   .side { display: none; }
   @media (min-width: 1100px) {
-    .play {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 600px) minmax(0, 1fr);
-      grid-template-areas: "hud hud hud" "left loom right";
-    }
-    .side { display: flex; flex-direction: column; gap: 0.8rem; padding: 2rem clamp(1rem, 2vw, 2.5rem); min-height: 0; }
-    .side-left { grid-area: left; color: var(--muted); max-width: 22rem; justify-self: end; font-size: 0.95rem; }
-    .side-right { grid-area: right; max-width: 20rem; width: 100%; }
-    .side-head { font: 600 0.78rem/1.2 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--walnut); }
-    .side-keys { display: flex; gap: 0.35rem; }
-    .bolt { width: 100%; flex: 1; min-height: 0; display: block; }
+    .play { grid-template-columns: minmax(0, 1fr) minmax(0, 600px) minmax(0, 1fr); }
+    .hud { grid-column: 1 / -1; }
+    .loom { grid-column: 2; }
+    .side { grid-row: 2; grid-column: 3; display: flex; padding: var(--space-8) var(--gutter); min-height: 0; }
+    .bolt { width: min(100%, 220px); height: 100%; display: block; }
   }
 
-  /* Result */
+  /* Result: the cloth hangs from the warp. */
   .result {
     min-height: 100%;
-    display: grid; gap: 2rem;
-    padding: clamp(1.25rem, 4vw, 3.5rem);
-    max-width: 1100px; margin: 0 auto;
-    align-content: center;
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); align-content: start; justify-items: center;
+    padding: calc(var(--space-6) + env(safe-area-inset-top)) 0 max(var(--space-8), env(safe-area-inset-bottom));
   }
-  @media (min-width: 860px) {
-    .result { grid-template-columns: auto minmax(0, 1fr); gap: 4rem; align-items: center; height: 100%; }
+  .res-cloth-wrap {
+    position: relative; max-height: 38vh; overflow: auto; scrollbar-width: none;
+    box-shadow: 0 10px 0 -4px rgb(0 0 0 / 0.4), 0 22px 40px rgb(0 0 0 / 0.45);
   }
-  .res-cloth-wrap { position: relative; justify-self: center; max-height: 80vh; overflow: auto; padding: 14px; background: #fbf7ee; border-radius: 4px; box-shadow: 0 10px 30px rgba(43,29,18,0.18); }
-  .playhead { position: absolute; left: 6px; right: 6px; top: 0; border-left: 4px solid #9e2b25; border-right: 4px solid #9e2b25; background: rgba(255,250,236,0.35); pointer-events: none; }
-  .res-cloth { display: block; width: 210px; max-width: 100%; height: auto; image-rendering: pixelated; }
-  @media (max-width: 859px) { .res-cloth-wrap { max-height: 32vh; } .result { gap: 1.25rem; } }
+  .playhead { position: absolute; left: -6px; right: -6px; top: 0; border-left: 6px solid var(--weld); border-right: 6px solid var(--weld); background: rgb(255 240 205 / 0.35); pointer-events: none; }
+  .res-cloth { display: block; width: 252px; height: auto; image-rendering: pixelated; }
+  .res-card { width: 100%; min-width: 0; padding: var(--space-6) var(--gutter); display: grid; gap: var(--space-2); }
+  .res-song { font-weight: 600; font-stretch: 110%; color: var(--flax); }
   .res-grade:focus { outline: none; }
-  .res-grade { font-size: clamp(3.5rem, 9vw, 6rem); line-height: 1; margin: 0.4rem 0 0.5rem; }
-  .res-note { font: 1.15rem/1.5 var(--serif); }
-  .res-score { margin-top: 1rem; font: 600 2.4rem/1 var(--serif); display: flex; align-items: baseline; gap: 0.75rem; font-variant-numeric: tabular-nums; }
-  .res-best { font: 600 0.8rem/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--madder); }
-  .res-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; margin: 1.5rem 0 0; }
-  .res-stats div { border-top: 2px solid var(--walnut); padding-top: 0.4rem; }
-  .res-stats dt { font-size: 0.78rem; color: var(--muted); }
-  .res-stats dd { margin: 0; font: 600 1.5rem/1.2 var(--serif); font-variant-numeric: tabular-nums; }
-  .res-timing { margin-top: 1rem; color: var(--muted); }
-  .res-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.75rem; }
-  @media (max-width: 420px) { .res-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .res-grade { font: 900 var(--t-5)/0.95 var(--face); font-stretch: 118%; color: var(--flax-hi); }
+  .res-note { color: var(--flax); }
+  .res-score { margin-top: var(--space-2); display: flex; align-items: baseline; gap: var(--space-3); font: 800 var(--t-4)/1 var(--face); font-stretch: 80%; font-variant-numeric: tabular-nums; color: var(--weld); }
+  .res-best { font: 700 var(--t-1)/1 var(--face); font-stretch: 100%; color: var(--flax); }
+  .res-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 0; }
+  .res-stats div { border-top: 2px solid rgb(220 207 174 / 0.35); padding-top: var(--space-1); }
+  .res-stats dt { font-size: var(--t-0); white-space: nowrap; font-weight: 600; color: var(--flax); }
+  .res-stats dd { margin: 0; font: 800 var(--t-2)/1.2 var(--face); font-stretch: 90%; font-variant-numeric: tabular-nums; }
+  .res-timing { color: var(--flax); font-size: var(--t-0); font-weight: 500; }
+  .res-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+  #res-hear .ic-stop { display: none; }
+  #res-hear.on .ic-stop { display: inline-flex; }
+  #res-hear.on .ic-hear { display: none; }
+  #res-hear span { display: inline-flex; }
+  @media (min-width: 860px) {
+    .result { grid-template-columns: auto minmax(0, 600px); align-items: center; justify-content: center; align-content: center; gap: var(--space-12); height: 100%; padding: 0 var(--gutter); }
+    .res-cloth-wrap { max-height: 86vh; }
+    .res-cloth { width: 294px; }
+    .res-card { padding: var(--space-8); justify-self: stretch; }
+    .res-grade { font-size: var(--t-6); font-stretch: 150%; }
+  }
+
+  /* Help */
+  .help {
+    width: min(34rem, calc(100vw - 2 * var(--gutter)));
+    max-height: calc(100dvh - 2 * var(--gutter));
+    padding: var(--space-6); border: 0; border-radius: var(--radius);
+    color: var(--flax-hi);
+  }
+  .help::backdrop { background: rgb(26 12 5 / 0.7); }
+  .help[open] { animation: rise 300ms var(--out); }
+  @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+  .help-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
+  .help h2 { font: 800 var(--t-3)/1 var(--face); font-stretch: 140%; }
+  .help-list { margin: 0; padding: 0 0 0 var(--space-4); display: grid; gap: var(--space-3); }
+  .help-list li::marker { color: var(--weld); }
+  .help-list kbd { margin-right: 2px; }
+  .calib { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid rgb(220 207 174 / 0.25); display: grid; gap: var(--space-2); }
+  .calib label { font-weight: 700; display: flex; justify-content: space-between; }
+  .calib-out { font-variant-numeric: tabular-nums; color: var(--weld); }
+  .calib input { width: 100%; accent-color: var(--weld); min-height: 44px; }
+  .calib-help, .phones { color: var(--flax); font-size: var(--t-0); }
+  .phones { margin-top: var(--space-4); display: flex; align-items: center; gap: var(--space-2); }
+  .phones .icon { width: 18px; height: 18px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .help[open] { animation: fade 120ms linear; }
+    @keyframes fade { from { opacity: 0; } }
+    .btn, .icon-btn, .bolt-tag { transition-duration: 0ms; }
+  }
 </style>
