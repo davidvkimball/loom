@@ -627,7 +627,7 @@ function finish(r: Run) {
   const t = tally(picks, r.stray);
   const prev = bestFor(r.song.id);
   const isBest = !prev || t.score > prev.score;
-  if (isBest && !bot) {
+  if (isBest && (!bot || params.has("savebest"))) {
     store.set(`loom:best:${r.song.id}`, JSON.stringify({ score: t.score, grade: t.grade }));
     store.set(`loom:cloth:${r.song.id}`, r.notes.map((n) => `${n.lane}${MARK_CODE[(n.pick ?? { mark: "miss" as Mark }).mark]}`).join(""));
   }
@@ -661,7 +661,11 @@ function finish(r: Run) {
     autoHear = window.setTimeout(() => { if (token === replayToken && document.body.dataset.screen === "result" && !replay) void hearCloth(); }, 2200);
   }
   const done = { song: r.song.id, ...t, samples: samplesLoaded, audio: synth ? synth.ctx.state : "none" };
-  if (bot && params.has("hear")) {
+  if (bot && params.has("savebest")) {
+    // Headless check of the saved best: go back to the menu and read the first card.
+    toMenu();
+    report({ ...done, menu: document.querySelector(".song-best")?.textContent, saved: !!savedCloth(r.song) });
+  } else if (bot && params.has("hear")) {
     // Headless check of the replay: start it and report whether it is running.
     hearCloth().then(() => report({ ...done, hear: replay ? "playing" : "none", head: !$("playhead").hidden }), (e) => report({ ...done, error: String(e) }));
   } else report(done);
